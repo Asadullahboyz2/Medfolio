@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 240" fill="none" stroke="#453069" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+ <radialGradient id="skin" cx=".28" cy=".25" r=".8"><stop stop-color="#f3efff"/><stop offset=".35" stop-color="#d9ceff"/><stop offset=".8" stop-color="#afa1e6"/><stop offset="1" stop-color="#7763b4"/></radialGradient>
+ <linearGradient id="leaf" x2=".9" y2=".5"><stop stop-color="#7d69b9"/><stop offset="1" stop-color="#d4c6fc"/></linearGradient>
+ <pattern id="h" width="4" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M1 0v5" stroke-width=".8"/></pattern>
+ <pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".65" stroke="none" fill="#533f85"/></pattern>
+ <path id="apple" d="M149 72C118 58 92 50 68 79 34 120 78 219 119 219c16 0 22-9 35-6 24 6 36 5 49-9 40-43 59-132 8-146-26-7-38 4-62 14Z"/>
+ <path id="half" d="M248 104c11-3 21-20 43-19 37 2 56 46 47 79-7 27-25 55-43 56-9 1-16-6-24-5-9 2-15 8-27 6-28-4-59-48-58-79 1-29 25-49 44-44 7 2 13 7 18 6Z"/>
+</defs>
+<ellipse cx="197" cy="218" rx="133" ry="10" fill="url(#h)" opacity=".26" stroke="none"/>
+<use href="#apple" fill="url(#skin)"/><use href="#apple" fill="url(#d)" opacity=".6"/>
+<path d="M57 117c14 66 52 88 74 75 20-11 31 7 47-4 34-24 43-72 44-125 40 27 4 129-25 145-19 18-37-4-63 8-36 16-73-44-77-99Z" stroke="none" fill="url(#h)"/>
+<path d="M119 71q24 15 56-4M144 77q0-33-28-53l8-6q24 24 26 58Z" fill="#8972b8"/>
+<path d="M146 59Q167 1 247 22q-51 49-101 37Z" fill="url(#leaf)"/>
+<path d="M146 59Q167 1 247 22q-51 49-101 37Z" fill="url(#h)"/>
+<path d="M145 60q41-31 102-38m-82 25 10-20m7 12 16-19m-22 23 22 6m-2-15 19 5m-60 36q8-9 19-8M72 112q2-30 29-36m-22 34q2-17 15-23" stroke-width="1.2"/>
+<g transform="rotate(9 260 160)">
+<path d="M245 110q-13-37 11-58l6 5q-23 21-12 54" fill="#8972b8"/>
+<use href="#half" fill="url(#skin)"/><use href="#half" fill="url(#h)"/>
+<use href="#half" transform="translate(8 10) scale(.94)" fill="#f7f2ff"/>
+<path d="M241 109q9 25 9 43c-23-13-26 17-3 24 10 3 13 0 18 22l4 11c-3-27-6-32 2-44 13-21-5-34-13-13-4-20-14-40-17-43Z" fill="#ded3fa" stroke-width="1.1"/>
+<path d="M245 155c-11 6-9 17-2 15s3-9 2-15Zm19-3c-5 10-3 15 2 13s5-9-2-13Z" fill="#49316d"/>
+<path d="M264 110q26-30 44-1M198 147q4 35 31 53m66-5q20-20 22-48" stroke-width="1" opacity=".65"/>
+</g></svg>
