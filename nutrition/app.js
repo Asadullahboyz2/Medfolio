@@ -268,7 +268,7 @@ const heading=(i,label)=>`<h2 class="section-title">${ic(i)}${label}</h2>`;
 const localNote=()=>`<div class="localnote">${ic('device')}${unavailable?'Storage unavailable on this device':'Progress saved in this browser'}</div>`;
 function about(){return `<details class="card sourceinfo" style="margin-top:22px"><summary>About the Clinical Nutrition questions</summary>
 <p>These 18 sets include ICA and Final papers, student recalls, practice sets and textbook exercises. The year comes from the filename. Some files also mention a different cohort year. Questions with missing or restarted numbering use their position in the file. Letters distinguish parts of the same question.</p>
-<p>Original questions follow the paper’s wording and choice order. We retained unusual phrasing and many spelling errors from the source. Options completed means we supplied missing choices. Reconstructed marks a fragment or short-answer prompt converted for practice. Restored marks a change from the earlier bank.</p><p>Open Original paper to compare a question with the source. A paper key is the answer marked in a supplied set. Suggested answers are for revision. When a marking is unclear or conflicts with the course, review the note after answering. Ungraded items do not affect your score and are excluded from timed sessions.</p>
+<p>Original questions follow the paper’s wording and choice order. We retained unusual phrasing and many spelling errors from the source. Options completed means we supplied missing choices. Reconstructed marks a fragment or short-answer prompt converted for practice. Restored marks a change from the earlier bank. Transcribed questions include corrections to technical terms. For revised questions, open Earlier wording after answering to compare versions.</p><p>Open Original paper to compare a question with the source. A paper key is the answer marked in a supplied set. Suggested answers are for revision. When a marking is unclear or conflicts with the course, review the note after answering. Ungraded items do not affect your score and are excluded from timed sessions.</p>
 <p>Page numbers count pages in the file, including cover pages. Background pages discuss a related topic and may omit the specific answer. Repeated questions include variants with different numbers or choices. Always use the details in the current question.</p></details>`}
 function study(){
  const pool=sessionPool(cfg), n=cfg.size==='All'?pool.length:Math.min(pool.length,cfg.size);
@@ -447,7 +447,21 @@ function replace(){
  save();go('session')
 }
 function record(q,choice){user.results[q.id]={choice,ok:q.ans<0?null:isCorrect(q,choice)}}
-function current(){return by[session.ids[session.pos]]}
+function current(){
+ const q=by[session.ids[session.pos]];
+ // A previously saved choice must still display the question it answered.
+ if(session.originalPicks?.[q.id] && q.before)
+  return {...q,...q.before,tableFrom:null,before:null,kind:'Earlier wording'};
+ return q
+}
+function stemHtml(q){
+ if(!q.tableFrom)return '<h2>'+esc(q.s)+'</h2>';
+ const [stem,table]=q.s.split('\n\n');
+ const rows=table.split('\n').map(row=>row.split(/ {2,}/));
+ const cells=(row,tag)=>row.map(value=>'<'+tag+'>'+esc(value)+'</'+tag+'>').join('');
+ return '<h2>'+esc(stem)+'</h2><table class="examdata"><thead><tr>'+cells(rows[0],'th')+'</tr></thead><tbody>'+
+ rows.slice(1).map(r=>'<tr>'+cells(r,'td')+'</tr>').join('')+'</tbody></table>'
+}
 function revealed(){return !!(session.complete||session.marked[current().id])}
 function clock(){
  if(!session.end||session.complete)return;
@@ -495,9 +509,10 @@ function renderQuiz(){
  if(q.extra) sources+='<div class="morepages"><small>Also in the course</small>'+q.extra.map(([i,p])=>btn(esc(D[i].name)+' · p. '+p,'view:'+i+':'+p,'link')).join('')+'</div>';
  if(q.support)sources+=show?externalSources(q):'<span class="tiny muted">Supplemental references appear with feedback.</span>';
  if(q.doc===66||q.doc===67)sources+=show?btn(ic('book')+'Original answer key','view:'+q.doc+':'+(q.doc===66?6:parseInt(q.num)<82?1:2),'outline'):'';
+ if(q.tableFrom&&show)sources+=btn(ic('paper')+'Table source · ICA 1 A · p. '+q.tableFrom[1],'view:'+q.tableFrom.join(':'),'outline');
  if(q.clip)sources+=btn(ic('zoom')+'Original screenshot','clip','outline');
  sources+=btn(ic('paper')+'Original paper · p. '+q.page,src,'outline')+btn('Back to question','returnquestion','link phone')+'</section>';
- main.innerHTML='<div class="split sessionbar"><div class="row">'+btn(ic('back')+(s.single?'Back':s.complete?'Results':'Save & exit'),s.single?'back':s.complete?'results':'study','link')+'<span class="muted">'+(s.single?'Question bank':s.complete?'Review':s.mode)+'</span></div><div class="row">'+(timed?ic('clock')+'<b id="clock"></b>':btn(ic('book')+'Sources','sourcejump','link phone'))+(s.single?'':'<b>'+(s.pos+1)+' / '+num(s.ids.length)+'</b>')+'</div></div><div class="grid quiz"><section class="card question"><div class="split">'+labels(q)+bm(q)+'</div>'+(q.context?'<p class="casecontext">'+esc(q.context)+'</p>':'')+'<h2>'+esc(q.s)+'</h2>'+(prior!=null&&!show?'<p class="auditnote">This question changed since your last selection. Choose again to score the revised version.</p>':'')+(timed?'':previousText(q)+repeatList(q))+
+ main.innerHTML='<div class="split sessionbar"><div class="row">'+btn(ic('back')+(s.single?'Back':s.complete?'Results':'Save & exit'),s.single?'back':s.complete?'results':'study','link')+'<span class="muted">'+(s.single?'Question bank':s.complete?'Review':s.mode)+'</span></div><div class="row">'+(timed?ic('clock')+'<b id="clock"></b>':btn(ic('book')+'Sources','sourcejump','link phone'))+(s.single?'':'<b>'+(s.pos+1)+' / '+num(s.ids.length)+'</b>')+'</div></div><div class="grid quiz"><section class="card question"><div class="split">'+labels(q)+bm(q)+'</div>'+(q.context?'<p class="casecontext">'+esc(q.context)+'</p>':'') +stemHtml(q)+(prior!=null&&!show?'<p class="auditnote">This question changed since your last selection. Choose again to score the revised version.</p>':'')+(timed?'':previousText(q)+repeatList(q))+
  (q.img?'<img class="figure" src="'+"nutrition/"+q.img+'" data-a="figure" alt="Nutrition information from the original paper">':'')+
  (keys(q).length>1&&!show?'<p class="auditnote">More than one answer is accepted. Choose any one.</p>':'')+'<div>'+q.o.map((o,i)=>btn('<span class="letter">'+(q.letters?.[i]||letter(i))+'</span><span>'+esc(o)+'</span>'+(show&&known&&(isCorrect(q,i)||p===i)?ic(isCorrect(q,i)?'check':'x'):''),'pick:'+i,'answer '+(show&&known?(isCorrect(q,i)?'good':p===i?'bad':''):p===i?'pick':''),(show?'disabled ':'')+'aria-pressed="'+(p===i)+'"')).join('')+'</div>'+out+'<hr><div class="split qactions">'+
  (s.single?(show?btn('Try again','retry','outline'):'<span></span>'):btn('Previous','previous','outline',s.pos?'':'disabled'))+'<div class="row">'+(!timed&&!s.complete&&!s.single&&!show?btn(last?'Finish':'Skip',last?'finish':'advance','link'):'')+action+'</div></div>'+keysHint(q.o.length,s.single)+'</section><aside class="side">'+
@@ -577,7 +592,7 @@ document.addEventListener('click',ev=>{
  else if(a==='clear'){bankPage=0;f=filter();bank()}
  else if(a==='q'){bankOrigin={id:b,offset:window.scrollY,url:location.hash};go('question/'+b)}
  else if(a==='bm'){let exists=user.saved.includes(b);user.saved=exists?user.saved.filter(i=>i!==b):[...user.saved,b];save();header();if(route==='bank'||route==='saved')listing();else el.outerHTML=bm(by[b]);notify(exists?'Removed from saved questions':'Question saved')}
- else if(a==='pick'&&!revealed()){if(session.previous)delete session.previous[q.id];if(session.previousText)delete session.previousText[q.id];session.picks[q.id]=+b;save();renderQuiz();main.querySelector('[data-a="pick:'+b+'"]')?.focus({preventScroll:true})}
+ else if(a==='pick'&&!revealed()){if(session.previous)delete session.previous[q.id];if(session.previousText)delete session.previousText[q.id];if(session.originalPicks)delete session.originalPicks[q.id];session.picks[q.id]=+b;save();renderQuiz();main.querySelector('[data-a="pick:'+b+'"]')?.focus({preventScroll:true})}
  else if(a==='check'&&!revealed()&&q.id in session.picks){session.marked[q.id]=true;record(q,session.picks[q.id]);save();renderQuiz();main.querySelector('.feedback')?.scrollIntoView({block:'nearest'})}
  else if(a==='retry'){session.picks={};session.marked={};renderQuiz()}
  else if(a==='jump')jump(+b);
@@ -612,7 +627,7 @@ function updateKeys(){
   const q=by[id];
   if(!q||result.choice==null||result.revised)continue;
   const choice=remap(q,result.choice);
-  if(choice<0||user.keyRevision!==3&&(q.before||q.legacyReview)){
+  if(choice<0||user.keyRevision!==3&&q.legacyReview){
    result.earlierChoice=q.oldOptions?.[result.choice]||q.before?.o[result.choice];
    result.revised=true;result.ok=null;
   }else{
@@ -624,7 +639,7 @@ function updateKeys(){
   for(const id of Object.keys(s.picks)){
    const q=by[id];if(!q)continue;
    const old=s.picks[id],mapped=remap(q,old);
-   if(mapped>=0&&!(user.keyRevision!==3&&(q.before||q.legacyReview))){s.picks[id]=mapped;continue}
+   if(mapped>=0&&!(user.keyRevision!==3&&q.legacyReview)){s.picks[id]=mapped;continue}
    (s.previous??={})[id]=old;
    (s.previousText??={})[id]=q.oldOptions?.[old]||q.before?.o[old];
    delete s.picks[id];if(s.marked)delete s.marked[id];
@@ -637,9 +652,18 @@ function updateKeys(){
  user.keyRevision=4;
  if(user.last||user.session||Object.keys(user.results).length)save()
 }
-fetch('nutrition/data.json?v=paper4').then(r=>r.json()).then(data=>{
+fetch('nutrition/data.json?v=nutrition5').then(r=>r.json()).then(data=>{
  [D,Q]=data;by=Object.fromEntries(Q.map(q=>[q.id,q]));
  updateKeys();
+ if(!user.nutritionWording5){
+  for(const attempt of [user.session,user.last]){
+   for(const id of Object.keys(attempt?.picks||{})){
+    if(by[id]?.before)(attempt.originalPicks??={})[id]=true
+   }
+  }
+  user.nutritionWording5=true;
+  if(user.session||user.last)save()
+ }
  const numbers=new Map();
  Q.forEach(q=>{const k=q.doc+'/'+q.num;numbers.set(k,(numbers.get(k)||0)+1)});
  Q.forEach(q=>q.ambiguous=numbers.get(q.doc+'/'+q.num)>1);
