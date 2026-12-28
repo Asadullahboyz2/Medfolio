@@ -13,6 +13,12 @@
 <script>try{if(JSON.parse(localStorage.getItem('mf:medi4305:v1'))?.night)document.documentElement.classList.add('dark')}catch{}</script>
 <link rel="stylesheet" href="courses.css?v=nutrition1">
 <link rel="stylesheet" href="paper.css?v=4">
+<style>
+.examdata{width:100%;max-width:32rem;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.96rem;margin:1rem 0 1.35rem}
+.examdata th,.examdata td{padding:.48rem .6rem;text-align:right;border-bottom:1px solid var(--line)}
+.examdata th{background:var(--soft);font-size:.9em}
+.examdata :is(td,th):first-child{text-align:left}
+</style>
 </head>
 <body class="uro nutrition">
 <a href="#main" class="skip" onclick="event.preventDefault();document.getElementById('main').focus()">Skip to content</a>
@@ -24,6 +30,6 @@
 <main class="wrap" id="main" tabindex="-1"><div class="loading">Opening your course…</div></main>
 <dialog id="subjectDialog" aria-labelledby="subjectTitle"></dialog>
 <dialog id="viewer" aria-label="Medfolio"></dialog><div id="toast" role="status"></div>
-<script defer src="nutrition/app.js?v=paper4"></script>
+<script defer src="nutrition/app.js?v=nutrition5"></script>
 </body>
 </html>
