@@ -78,7 +78,7 @@ function router(){
  const comingBack=route==='question'&&bankOrigin&&bankOrigin.url===location.hash;
  if(page!=='question'&&!comingBack)bankOrigin=null;
  route=page||'study';header();
- if(route==='bank'&&['restored','source','recon','opts','linked','background','unlinked','uncertain','cross','supplement','repeat'].includes(id)&&!comingBack){
+ if(route==='bank'&&['restored','source','recon','opts','four','linked','background','unlinked','uncertain','cross','supplement','repeat'].includes(id)&&!comingBack){
   f=filter();f.state=id;bankPage=0;
   history.replaceState(history.state,'','#bank')
  }else if(id&&['study','bank'].includes(route)){
@@ -268,7 +268,7 @@ const heading=(i,label)=>`<h2 class="section-title">${ic(i)}${label}</h2>`;
 const localNote=()=>`<div class="localnote">${ic('device')}${unavailable?'Storage unavailable on this device':'Progress saved in this browser'}</div>`;
 function about(){return `<details class="card sourceinfo" style="margin-top:22px"><summary>About the Clinical Nutrition questions</summary>
 <p>These 18 sets include ICA and Final papers, student recalls, practice sets and textbook exercises. The year comes from the filename. Some files also mention a different cohort year. Questions with missing or restarted numbering use their position in the file. Letters distinguish parts of the same question.</p>
-<p>Original questions follow the paper’s wording and choice order. We retained unusual phrasing and many spelling errors from the source. Options completed means we supplied missing choices. Reconstructed marks a fragment or short-answer prompt converted for practice. Restored marks a change from the earlier bank. Transcribed questions include corrections to technical terms. For revised questions, open Earlier wording after answering to compare versions.</p><p>Open Original paper to compare a question with the source. A paper key is the answer marked in a supplied set. Suggested answers are for revision. When a marking is unclear or conflicts with the course, review the note after answering. Ungraded items do not affect your score and are excluded from timed sessions.</p>
+<p>Every question has four choices. Adapted choices means the options were added, shortened, replaced or reordered for practice. Answer letters may differ from the original paper. Options completed means we supplied missing choices. Reconstructed marks a fragment or short-answer prompt converted for practice. Restored marks a change from the earlier bank. Transcribed questions include corrections to technical terms. Where available, open Earlier wording after answering to compare versions.</p><p>Open Original paper to compare a question with the source. A paper key is the answer marked in a supplied set. Suggested answers are for revision. When a marking is unclear or conflicts with the course, review the note after answering. Ungraded items do not affect your score and are excluded from timed sessions.</p>
 <p>Page numbers count pages in the file, including cover pages. Background pages discuss a related topic and may omit the specific answer. Repeated questions include variants with different numbers or choices. Always use the details in the current question.</p></details>`}
 function study(){
  const pool=sessionPool(cfg), n=cfg.size==='All'?pool.length:Math.min(pool.length,cfg.size);
@@ -322,7 +322,7 @@ function bank(){
  </div>
  <div class="controls filterrow ${bankExpanded?'expanded':''}" id="filterrow">
  ${sel('exam','Exam',[...examTypes].map(x=>[x,x]),f.exam)}${selectPaper(f)}${selectLec(f)}
- ${sel('state','Review filter',[['restored','Restored wording or choices'],['source','Original or transcribed'],['new','Unanswered'],['saved','Saved'],['missed','Incorrect'],['repeat','Repeated'],['cross','In multiple papers'],['opts','Options completed'],['recon','Reconstructed'],['linked','Course page'],['background','Background only'],['unlinked','No slide'],['uncertain','Ungraded'],['key','Paper key'],['book','Book practice'],['suggest','Suggested answer'],['conflict','Source notes'],['supplement','Supplemental references']],f.state,'All statuses')}
+ ${sel('state','Review filter',[['restored','Restored wording or choices'],['source','Original or transcribed'],['new','Unanswered'],['saved','Saved'],['missed','Incorrect'],['repeat','Repeated'],['cross','In multiple papers'],['four','Four-option edits'],['opts','Options completed'],['recon','Reconstructed'],['linked','Course page'],['background','Background only'],['unlinked','No slide'],['uncertain','Ungraded'],['key','Paper key'],['book','Book practice'],['suggest','Suggested answer'],['conflict','Source notes'],['supplement','Supplemental references']],f.state,'All statuses')}
  </div>${selectedTags(f)}${isSaved?"":reviewBar()}</section>
  <div class="split listcount"><span id="count" role="status"></span>${btn(ic('repeat')+'Clear filters','clear','link')}</div><div id="list"></div>`;
  for(const id of ['state','exam'])$(id).onchange=e=>{
@@ -352,10 +352,10 @@ function repeatList(q,compact=false){
  }).join('');
  return '<div class="repeats '+(compact?'compact':'')+'"><b>'+ic('repeat')+'Repeated in</b>'+rows+'</div>'
 }
-const labels=q=>'<div class="meta">'+tag(years(q.doc),'purple')+'<span>Q'+esc(q.num)+(q.ambiguous?' · p. '+q.page:'')+'</span>'+tag(q.kind)+(q.restored?tag('Restored','purple'):'')+(q.ans<0?tag('Ungraded','warn'):q.changed?tag('Key updated','purple'):q.rechecked?tag('Rechecked','purple'):'')+(q.newref?tag('New reference','purple'):'')+'</div>';
+const labels=q=>'<div class="meta">'+tag(years(q.doc),'purple')+'<span>Q'+esc(q.num)+(q.ambiguous?' · p. '+q.page:'')+'</span>'+tag(q.map4?'Adapted choices':q.kind)+(q.restored?tag('Restored','purple'):'')+(q.ans<0?tag('Ungraded','warn'):q.changed?tag('Key updated','purple'):q.rechecked?tag('Rechecked','purple'):'')+(q.newref?tag('New reference','purple'):'')+'</div>';
 function bankMatches(f){
  const sub=f.text.trim().toLowerCase();
- return Q.filter(q=>(route!=='saved'||saved(q))&&val(q,f)&&(!sub||q.query.includes(sub))&&(!f.state||({restored:!!q.restored,source:['Original','Transcribed'].includes(q.kind),new:!user.results[q.id],saved:saved(q),missed:missed(q),repeat:!!q.related,cross:q.related?.some(id=>by[id].doc!==q.doc),linked:q.slide&&!q.bg,background:q.bg,unlinked:!q.slide,book:q.credit==='Book practice',rechecked:!!q.rechecked,newref:!!q.newref,changed:!!q.changed,adapted:!!q.restored,supplement:!!q.support,lecturekey:q.credit==='Lecture key',suppkey:q.credit==='Supplemental key',conflict:!!(q.keyNote||q.keynote),recon:q.kind==='Reconstructed',opts:q.kind==='Options completed',uncertain:q.ans<0,key:q.credit==='Paper key',suggest:q.credit==='Suggested'})[f.state]));
+ return Q.filter(q=>(route!=='saved'||saved(q))&&val(q,f)&&(!sub||q.query.includes(sub))&&(!f.state||({restored:!!q.restored,source:!q.map4&&['Original','Transcribed'].includes(q.kind),new:!user.results[q.id],saved:saved(q),missed:missed(q),repeat:!!q.related,cross:q.related?.some(id=>by[id].doc!==q.doc),linked:q.slide&&!q.bg,background:q.bg,unlinked:!q.slide,book:q.credit==='Book practice',rechecked:!!q.rechecked,newref:!!q.newref,changed:!!q.changed,adapted:!!q.restored,supplement:!!q.support,lecturekey:q.credit==='Lecture key',suppkey:q.credit==='Supplemental key',conflict:!!(q.keyNote||q.keynote),recon:q.kind==='Reconstructed',four:!!q.map4,opts:q.kind==='Options completed',uncertain:q.ans<0,key:q.credit==='Paper key',suggest:q.credit==='Suggested'})[f.state]));
 }
 function listing(){
  bankList=bankMatches(f);
@@ -450,7 +450,7 @@ function record(q,choice){user.results[q.id]={choice,ok:q.ans<0?null:isCorrect(q
 function current(){
  const q=by[session.ids[session.pos]];
  // A previously saved choice must still display the question it answered.
- if(session.originalPicks?.[q.id] && q.before)
+ if(session.originalPicks?.[q.id] && q.before && !q.map4)
   return {...q,...q.before,tableFrom:null,before:null,kind:'Earlier wording'};
  return q
 }
@@ -497,7 +497,7 @@ function renderQuiz(){
   (q.diff?'<p class="keynote"><b>Paper comparison</b><br>The supplied paper or recall marks '+esc(q.diff)+'. '+(q.before?'This practice version uses revised wording or choices.':'See the original paper for comparison.')+'</p>':'')+
   (q.ex?'<p>'+esc(q.ex)+'</p>':'')+
   (q.bg&&q.note&&q.note!==q.ex?'<p>'+esc(q.note)+'</p>':'')+
-  (prior!=null&&p==null?'<p>Your earlier selection was '+letter(prior)+'. '+esc(s.previousText?.[q.id]||q.before?.o[prior]||'earlier choice')+'. It is excluded from the revised score.</p>':'')+
+  (prior!=null&&p==null?'<p>Your earlier selection was '+letter(prior)+'. '+esc(s.previousText?.[q.id]||q.before?.o[prior]||'earlier choice')+'. This option has changed since your attempt.</p>':'')+
   (q.snippet?'<div style="margin-top:15px" class="tiny">Related slide text</div><div class="quote">'+esc(q.snippet)+'</div>':'')+
   '</section>'
  }
@@ -613,7 +613,7 @@ window.addEventListener('keydown',e=>{
  if(viewer.open){if(viewDoc!=null&&['ArrowLeft','ArrowRight'].includes(e.key))stepView((e.key==='ArrowLeft'?-1:1));return}
  if((route==='bank'||route==='lectures'||route==='saved')&&e.key==='/'&&$('search')){e.preventDefault();$('search').focus();return}
  if(!session||!['session','question','review'].includes(route))return;
- if(/^[1-9]$/.test(e.key))main.querySelector('[data-a="pick:'+(+e.key-1)+'"]')?.click();
+ if(/^[1-4]$/.test(e.key))main.querySelector('[data-a="pick:'+(+e.key-1)+'"]')?.click();
  if(e.key==='ArrowRight')jump(session.pos+1);
  if(e.key==='ArrowLeft')jump(session.pos-1);
 });
@@ -621,15 +621,21 @@ window.addEventListener('hashchange',e=>{if(location.hash.startsWith('#question/
 header();
 // Preserve existing progress. Never infer the student's selection from a letter after a reorder.
 function updateKeys(){
- if(user.keyRevision>=4)return;
- const remap=(q,p)=>q.choiceMap?q.choiceMap[p]??-1:p;
+ if(user.keyRevision>=5)return;
+ const legacy=(user.keyRevision||0)<4;
+ const prior=(q,p)=>legacy&&q.choiceMap?(q.choiceMap[p]??-1):p;
+ const remap=(q,p)=>{
+  const i=prior(q,p);
+  return q.map4?(q.map4[i]??-1):i
+ };
+ const earlier=(q,p)=>(legacy&&q.oldOptions?.[p])||q.removed4?.[prior(q,p)]||q.before?.o[p];
  for(const [id,result] of Object.entries(user.results)){
   const q=by[id];
   if(!q||result.choice==null||result.revised)continue;
   const choice=remap(q,result.choice);
-  if(choice<0||user.keyRevision!==3&&q.legacyReview){
-   result.earlierChoice=q.oldOptions?.[result.choice]||q.before?.o[result.choice];
-   result.revised=true;result.ok=null;
+  if(choice<0||legacy&&user.keyRevision!==3&&q.legacyReview){
+   result.earlierChoice=earlier(q,result.choice);
+   result.revised=true;if(legacy)result.ok=null;
   }else{
    result.choice=choice;result.ok=q.ans<0?null:isCorrect(q,choice)
   }
@@ -639,26 +645,26 @@ function updateKeys(){
   for(const id of Object.keys(s.picks)){
    const q=by[id];if(!q)continue;
    const old=s.picks[id],mapped=remap(q,old);
-   if(mapped>=0&&!(user.keyRevision!==3&&q.legacyReview)){s.picks[id]=mapped;continue}
+   if(mapped>=0&&!(legacy&&user.keyRevision!==3&&q.legacyReview)){s.picks[id]=mapped;continue}
    (s.previous??={})[id]=old;
-   (s.previousText??={})[id]=q.oldOptions?.[old]||q.before?.o[old];
+   (s.previousText??={})[id]=earlier(q,old);
    delete s.picks[id];if(s.marked)delete s.marked[id];
   }
-  if(s===user.last){
+  if(legacy&&s===user.last){
    s.correct=s.ids.filter(id=>by[id]&&isCorrect(by[id],s.picks[id])).length;
    s.total=s.ids.filter(id=>by[id]?.ans>=0&&s.previous?.[id]==null&&(s.mode==='Timed'||id in s.picks)).length
   }
  }
- user.keyRevision=4;
+ user.keyRevision=5;
  if(user.last||user.session||Object.keys(user.results).length)save()
 }
-fetch('nutrition/data.json?v=nutrition5').then(r=>r.json()).then(data=>{
+fetch('nutrition/data.json?v=nutrition6').then(r=>r.json()).then(data=>{
  [D,Q]=data;by=Object.fromEntries(Q.map(q=>[q.id,q]));
  updateKeys();
  if(!user.nutritionWording5){
   for(const attempt of [user.session,user.last]){
    for(const id of Object.keys(attempt?.picks||{})){
-    if(by[id]?.before)(attempt.originalPicks??={})[id]=true
+    if(by[id]?.before&&!by[id].map4)(attempt.originalPicks??={})[id]=true
    }
   }
   user.nutritionWording5=true;
