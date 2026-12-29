@@ -93,7 +93,7 @@ function router(){
  document.title=(pages[route]?.[0]||({mock:'Mock final',answers:'Mock review',question:'Question',saved:'Saved',session:'Session',results:'Results',review:'Review'})[route]||'Clinical Nutrition')+' · Nutrition · Medfolio';
  main.className='wrap view-'+(pages[route]||['question','session','review','results','saved'].includes(route)?route:'study');
  if(route==='mocks')mockHome();
- else if(['mock','answers'].includes(route)&&/^[1-4]$/.test(id||''))mockRoute(+id,route==='answers');
+ else if(['mock','answers'].includes(route)&&/^[1-5]$/.test(id||''))mockRoute(+id,route==='answers');
  else if(route==='session'&&user.session){session=user.session;renderQuiz()}
  else if(route==='review'&&user.last){session=user.last;renderQuiz()}
  else if(route==='question'&&by[id]){session={ids:[id],pos:0,picks:{},marked:{},single:true};renderQuiz()}
@@ -285,7 +285,7 @@ function study(){
  ${btn(ic('book')+sortedLectures().length+' course files','lectures')}
  </div></section>
  ${old?`<div class="card split resume"><div class="row"><span class="ico">${ic(old.mode==='Timed'?'clock':'pen')}</span><div><b>${old.mode} in progress</b><div class="tiny">${Object.keys(old.picks).length} of ${old.ids.length} answered</div></div></div>${btn('Resume '+ic('arrow'),'resume','outline')}</div>`:''}
- <section class="card mockentry"><div>${heading('cap','Final mock exams')}<p>4 papers · 50 questions · 60 marks each</p></div>${btn('View mocks','mocks','outline')}</section>
+ <section class="card mockentry"><div>${heading('cap','Final mock exams')}<p>5 papers · 50 questions · 60 marks each</p></div>${btn('View mocks','mocks','outline')}</section>
  <div class="grid home">
  <section class="card builder">
  <div class="split">${heading('filter','New session')}${choose(['Practice','Timed'],'mode','tabs')}</div>
@@ -499,6 +499,7 @@ function renderQuiz(){
   (q.keyNote?'<p class="keynote"><b>Source note</b><br>'+esc(q.keyNote)+'</p>':'')+
   (q.conflict?'<p class="keynote"><b>Compare the paper key with the slide</b><br>'+esc(q.conflict)+'</p>':'')+
   (q.diff?'<p class="keynote"><b>Paper comparison</b><br>The supplied paper or recall marks '+esc(q.diff)+'. '+(q.before?'This practice version uses revised wording or choices.':'See the original paper for comparison.')+'</p>':'')+
+  (q.sourceId?'<p class="tiny">'+esc(D[q.doc].name)+' · Q'+esc(q.paperNumber)+' · p. '+q.page+'</p>':'')+
   (q.ex?'<p>'+esc(q.ex)+'</p>':'')+
   (q.bg&&q.note&&q.note!==q.ex?'<p>'+esc(q.note)+'</p>':'')+
   (prior!=null&&p==null?'<p>Your earlier selection was '+letter(prior)+'. '+esc(s.previousText?.[q.id]||q.before?.o[prior]||'earlier choice')+'. This option has changed since your attempt.</p>':'')+
@@ -515,6 +516,10 @@ function renderQuiz(){
  if(q.doc===66||q.doc===67)sources+=show?btn(ic('book')+'Original answer key','view:'+q.doc+':'+(q.doc===66?6:parseInt(q.num)<82?1:2),'outline'):'';
  if(q.tableFrom&&show)sources+=btn(ic('paper')+'Table source · ICA 1 A · p. '+q.tableFrom[1],'view:'+q.tableFrom.join(':'),'outline');
  if(q.clip)sources+=btn(ic('zoom')+'Original screenshot','clip','outline');
+ if(q.sourceId&&show){
+  sources+='<div class="morepages"><small>Question source</small><b>'+esc(D[q.doc].name)+' · Q'+esc(q.paperNumber)+'</b>'+
+   btn(ic('paper')+'Original paper · p. '+q.page,src,'outline')+'</div>'
+ }
  sources+=(s.mock?'':btn(ic('paper')+'Original paper · p. '+q.page,src,'outline'))+btn('Back to question','returnquestion','link phone')+'</section>';
  main.innerHTML='<div class="split sessionbar"><div class="row">'+btn(ic('back')+(s.single?'Back':s.complete?'Results':'Save & exit'),s.mock?(s.complete?'mock/'+s.mock:'mocks'):s.single?'back':s.complete?'results':'study','link')+'<span class="muted">'+(s.single?'Question bank':s.complete?'Review':s.mode)+'</span></div><div class="row">'+(timed?(s.end?ic('clock')+'<b id="clock"></b>':''):btn(ic('book')+'Sources','sourcejump','link phone'))+(s.single?'':'<b>'+(s.pos+1)+' / '+num(s.ids.length)+'</b>')+'</div></div><div class="grid quiz"><section class="card question"><div class="split">'+(s.mock?mockLabels(q,s):labels(q)+bm(q))+'</div>'+(q.context?'<p class="casecontext">'+esc(q.context)+'</p>':'') +stemHtml(q)+(prior!=null&&!show?'<p class="auditnote">This question changed since your last selection. Choose again to score the revised version.</p>':'')+(timed?'':previousText(q)+repeatList(q))+
  (q.img?'<img class="figure" src="'+"nutrition/"+q.img+'" data-a="figure" alt="Nutrition information from the original paper">':'')+
@@ -632,11 +637,26 @@ const mockBank=[[{"form":1,"lec":27,"slide":19,"s":"A child has low serum ferrit
 const mockItems=Object.fromEntries(mockBank.flat().map(q=>[q.id,q]));
 const attempts=()=>user.finals??={};
 const mark60=s=>Number((60*s.correct/s.ids.length).toFixed(1));
+// The past-paper mock uses bank questions directly. Separate attempt IDs keep
+// mock selections independent of regular practice and previously saved scores.
+function addPastPaperMock(){
+ const ids='59.37 52.15 57.40 54.32 56.8 54.38 52.21 57.15 59.25 54.14 55.20 54.8 59.4 57.13 53.2 53.6 54.29 53.11 52.41 57.37 57.29 54.22 56.9 54.4 54.16 54.27 57.7 53.29 54.25 53.1 55.2 53.46 54.1 57.6 56.13 54.12 53.28 56.25 55.15 53.23 53.27 54.23 54.9 52.38 57.39 52.27 52.11 55.21 55.4 59.24'.split(' ');
+ const icaLectures=new Set([3,4,5,6,7,8,21,22,23,24]);
+ const paper=ids.map((key,i)=>{
+  const original=by[key];
+  const {doc,page,lec,slide,extra,s,o,ans,ex,img,keyNote,credit}=original;
+  return {id:'m5.'+(i+1),form:5,num:i+1,sourceId:key,paperNumber:original.num,
+   doc,page,lec,slide,extra,s,o,ans,ex,img,keyNote,credit,ica:icaLectures.has(lec)};
+ });
+ mockBank.push(paper);
+ for(const q of paper)mockItems[q.id]=q
+}
 function mockHome(){
  const cards=mockBank.map((qs,index)=>{
   const n=index+1,s=attempts()[n],done=s?.complete,count=Object.keys(s?.picks||{}).length;
   const a=qs.filter(q=>q.ica).length;
-  return '<section class="card stack mockcard'+(n===4?' challenge':'')+'"><div class="split"><h2>Mock '+n+'</h2>'+tag(done?'Completed':s?'In progress':'Not started',done?'good':s?'purple':'')+'</div>'+
+  return '<section class="card stack mockcard'+(n===4?' challenge':n===5?' pastmock':'')+'"><div class="split"><h2>Mock '+n+(n===5?' · Past papers':'')+'</h2>'+tag(done?'Completed':s?'In progress':'Not started',done?'good':s?'purple':'')+'</div>'+
+   (n===5?'<p class="paperinfo">50 different concepts from seven final papers and recall sets. Review the original pages after submission.</p>':'')+
    '<p>'+(n===4?'<strong class="hardlabel">Very hard</strong>':'')+a+' ICA · '+(50-a)+' post-ICA</p><div class="mixbar" aria-hidden="true"><i style="width:'+a*2+'%"></i></div>'+
    '<div class="muted">'+(done?'<strong>'+mark60(s)+' / 60</strong> · '+s.correct+' correct':s?count+' of 50 answered'+(s.end&&s.end<=Date.now()?' · Time up':''):'50 questions · 60 marks')+'</div>'+
    btn(done?'View results':s?s.end&&s.end<=Date.now()?'See score':'Resume mock':'Start mock '+n,'openmock:'+n,'primary wide')+'</section>'
@@ -687,7 +707,7 @@ function mockScore(){
   '<div class="split"><span class="muted">Select a question to see its explanation and course page.</span>'+btn('Retake mock','retakemock','link')+'</div></section>'
 }
 function mockLabels(q,s){
- return '<div class="meta">'+tag('Mock '+s.mock,'purple')+(s.mock===4?tag('Very hard','warn'):'')+'<span>Q'+q.num+'</span>'+(s.complete?tag(q.ica?'ICA':'Post-ICA'):'')+'</div>'+
+ return '<div class="meta">'+tag('Mock '+s.mock,'purple')+(s.mock===4?tag('Very hard','warn'):s.mock===5?tag('Past papers'):'')+'<span>Q'+q.num+'</span>'+(s.complete?tag(q.ica?'ICA':'Post-ICA'):'')+'</div>'+
  btn(ic('flag')+(s.flags[q.id]?'Flagged':'Flag'),'mflag','link'+(s.flags[q.id]?' flagon':''),'aria-pressed="'+!!s.flags[q.id]+'"')
 }
 
@@ -733,6 +753,7 @@ function updateKeys(){
 }
 fetch('nutrition/data.json?v=nutrition6').then(r=>r.json()).then(data=>{
  [D,Q]=data;by=Object.fromEntries(Q.map(q=>[q.id,q]));
+ addPastPaperMock();
  updateKeys();
  if(!user.nutritionWording5){
   for(const attempt of [user.session,user.last]){
