@@ -22,7 +22,7 @@
 .mockentry p,.mocksettings,.mockcard p,.mockscope p{color:var(--muted)}
 .mockentry p{margin-top:4px;font-size:.94rem}
 .mockentry .outline{white-space:nowrap;color:var(--brand)}
-.mockgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin:18px 0 var(--gap)}
+.mockgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);margin:18px 0 var(--gap)}
 .mockgrid .mockcard{gap:14px}
 .mockcard h2,.mockcard strong,.mocksettings b{color:var(--ink)}
 .mixbar{display:flex;height:8px;overflow:hidden;border-radius:9px;background:var(--light)}
@@ -35,9 +35,12 @@
 .mockcard .primary{align-self:end}
 .nutrition .flagon{color:var(--gold)}
 @media(min-width:821px) and (max-width:1090px){.nutrition nav a svg{display:none}.nutrition nav{gap:13px}.nutrition nav .short{display:inline}.nutrition nav .full{display:none}}
-@media(max-width:900px){.mockgrid{grid-template-columns:1fr}.mockgrid .mockcard{gap:10px}}
+@media(max-width:700px){.mockgrid{grid-template-columns:1fr}.mockgrid .mockcard{gap:10px}}
 @media(max-width:820px){.nutrition nav{grid-template-columns:repeat(5,1fr)}}
 @media(max-width:590px){.nutrition .mockentry,.mocksettings{align-items:stretch;flex-direction:column;gap:10px}.mocksettings .row{justify-content:space-between}.nutrition nav a{font-size:clamp(.68rem,2.95vw,.79rem)}.nutrition .view-mocks h1{font-size:1.85rem}}
+.mockcard.challenge{border-color:var(--brand)}
+.mockcard .hardlabel{display:inline-block;background:var(--sand);color:var(--gold);border-radius:6px;margin-right:10px;padding:2px 7px;font-size:.875rem;line-height:1.45}
+@media(min-width:701px){.mockgrid .mockcard{gap:10px;padding:20px 24px}.mockgrid .mockcard>p{min-height:25px}}
 </style>
 </head>
 <body class="uro nutrition">
@@ -50,6 +53,6 @@
 <main class="wrap" id="main" tabindex="-1"><div class="loading">Opening your course…</div></main>
 <dialog id="subjectDialog" aria-labelledby="subjectTitle"></dialog>
 <dialog id="viewer" aria-label="Medfolio"></dialog><div id="toast" role="status"></div>
-<script defer src="nutrition/app.js?v=nutrition7"></script>
+<script defer src="nutrition/app.js?v=nutrition8"></script>
 </body>
 </html>
