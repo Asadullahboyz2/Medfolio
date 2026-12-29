@@ -18,6 +18,26 @@
 .examdata th,.examdata td{padding:.48rem .6rem;text-align:right;border-bottom:1px solid var(--line)}
 .examdata th{background:var(--soft);font-size:.9em}
 .examdata :is(td,th):first-child{text-align:left}
+.nutrition .mockentry{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-top:var(--gap);padding:18px var(--pad)}
+.mockentry p,.mocksettings,.mockcard p,.mockscope p{color:var(--muted)}
+.mockentry p{margin-top:4px;font-size:.94rem}
+.mockentry .outline{white-space:nowrap;color:var(--brand)}
+.mockgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin:18px 0 var(--gap)}
+.mockgrid .mockcard{gap:14px}
+.mockcard h2,.mockcard strong,.mocksettings b{color:var(--ink)}
+.mixbar{display:flex;height:8px;overflow:hidden;border-radius:9px;background:var(--light)}
+.mixbar i{background:var(--brand);border-right:3px solid var(--card)}
+.mocksettings,.mockscope,.mockcard .muted{font-size:.965rem}
+.mocksettings .select{width:auto;min-width:155px}
+.mockscope p{max-width:82ch}
+.mocksplit{gap:24px;padding:14px;background:var(--wash);border-radius:10px}
+.matrix .flagged{border-bottom:4px solid var(--gold)}
+.mockcard .primary{align-self:end}
+.nutrition .flagon{color:var(--gold)}
+@media(min-width:821px) and (max-width:1090px){.nutrition nav a svg{display:none}.nutrition nav{gap:13px}.nutrition nav .short{display:inline}.nutrition nav .full{display:none}}
+@media(max-width:900px){.mockgrid{grid-template-columns:1fr}.mockgrid .mockcard{gap:10px}}
+@media(max-width:820px){.nutrition nav{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:590px){.nutrition .mockentry,.mocksettings{align-items:stretch;flex-direction:column;gap:10px}.mocksettings .row{justify-content:space-between}.nutrition nav a{font-size:clamp(.68rem,2.95vw,.79rem)}.nutrition .view-mocks h1{font-size:1.85rem}}
 </style>
 </head>
 <body class="uro nutrition">
@@ -30,6 +50,6 @@
 <main class="wrap" id="main" tabindex="-1"><div class="loading">Opening your course…</div></main>
 <dialog id="subjectDialog" aria-labelledby="subjectTitle"></dialog>
 <dialog id="viewer" aria-label="Medfolio"></dialog><div id="toast" role="status"></div>
-<script defer src="nutrition/app.js?v=nutrition6"></script>
+<script defer src="nutrition/app.js?v=nutrition7"></script>
 </body>
 </html>
