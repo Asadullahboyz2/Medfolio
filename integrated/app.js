@@ -44,7 +44,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const num=n=>n.toLocaleString('en-US'), letter=n=>String.fromCharCode(65+n);
 const key='mf:medi4301:v1', P=['Final 2019','Final 2021','Final 2022','ICA 2013','ICA 2018','ICA 2020','ICA 2021','ICA practice · Mohammed','ICA guidance','ICA 2022','Integrated ICA 1','Final practice · Mohammed'];
 const by=Object.fromEntries(Q.map(q=>[q.id,q])),kind=q=>q.o?'MCQ':'SAQ',series=q=>[7,11].includes(q.p)?'Practice':q.p<3?'Final':'ICA', unique=a=>[...new Set(a)];
-const papers=unique(Q.map(q=>q.p)),topics=unique(Q.map(q=>q.t)).sort(),units=Object.keys(D),course=i=>i<100?'Integrated':i<200?'Alimentary':i<400?'Uro':'Nutrition';
+const papers=unique(Q.map(q=>q.p)),topics=unique(Q.map(q=>q.t)).sort(),units=Object.keys(D).sort((a,b)=>Number(+b>=50&&+b<60)-Number(+a>=50&&+a<60)),course=i=>i<100?'Integrated':i<200?'Alimentary':i<400?'Uro':'Nutrition';
 let user={saved:[],results:{},night:false,s:null},lost=false;
 try{Object.assign(user,JSON.parse(localStorage.getItem(key)||'{}'))}catch{lost=true}
 const init=()=>({scope:'All',type:'Both',p:[],t:[],r:[],state:'All questions',search:''});
@@ -58,6 +58,33 @@ const both=a=>a.filter(q=>q.m).length+' SAQs · '+a.filter(q=>q.o).length+' MCQs
 const saved=id=>user.saved.includes(id);
 const state=q=>!(q.id in user.results)?'Unseen':user.results[q.id].score===null?'Reviewed':user.results[q.id].score===max(q)?'Full marks':'Needs work';
 const tags={layers:'Practice',list:'Question bank',book:'Lectures',chart:'Progress'};
+const fullBook=i=>Number(i)>=50&&Number(i)<60;
+const allPages=i=>Object.keys(slideIndex).filter(r=>r.startsWith(i+'.'));
+const hasQuestions=i=>Q.some(q=>q.r.some(r=>r.startsWith(i+'.')));
+const cachedSlides=new Map();
+async function readSlide(id){
+ const pack=slideIndex[id];
+ if(!cachedSlides.has(pack)){
+  const response=await fetch('integrated/slides/'+pack+'.json');
+  if(!response.ok)throw Error('Page file unavailable');
+  const pages=await response.json();
+  if(cachedSlides.size>=4)cachedSlides.delete(cachedSlides.keys().next().value);
+  cachedSlides.set(pack,pages)
+ }
+ const content=cachedSlides.get(pack)[id];
+ if(!content)throw Error('Page missing');
+ return 'data:image/webp;base64,'+content
+}
+if(user.schemeVersion!==2){
+ for(const id of ['7-16','11-39']){
+  const prior=user.s?.data?.[id];
+  if(prior?.done&&prior.pick!=null){
+    prior.score=+(prior.pick===by[id].a);
+    user.results[id]={score:prior.score}
+  }else delete user.results[id]
+ }
+ user.schemeVersion=2;write()
+}
 function write(){try{localStorage.setItem(key,JSON.stringify(user));lost=false}catch{lost=true;$('toast').textContent='Storage unavailable. Keep this tab open to retain your answers.';$('toast').className='show'}}
 function header(){
  document.documentElement.classList.toggle('dark',user.night);
@@ -75,7 +102,7 @@ function filters(){
  return '<div class="imfilters">'+tabs('scope',['All','ICA','Final','Practice'])+tabs('type',['Both','MCQ','SAQ'])+'</div><div class="impicks">'+Object.keys(labels).map(k=>b('pick:'+k,ic({p:'paper',t:'grid',r:'book'}[k])+esc(f[k].length===0?labels[k]:f[k].length===1?label(k,f[k][0]):labels[k]+' ('+f[k].length+')')+ic('down'),'outline'+(f[k].length?' chosen':''))).join('')+'</div><div class="split"><select aria-label="Filter by progress" id="state">'+options(['All questions','Unseen','Needs work','Full marks','Reviewed','Saved'],f.state)+'</select>'+b('clear','Clear filters','link')+'</div>'+whenever(f.search&&route==='study','<small>Search · '+esc(f.search)+'</small>')
 }
 function pick(k){
- const dlg=$('subjectDialog'),a=choices[k].filter(i=>k!=='p'||f.scope==='All'||f.scope===series({p:i}));
+ const dlg=$('subjectDialog'),a=choices[k].filter(i=>(k!=='r'||hasQuestions(i))&&(k!=='p'||f.scope==='All'||f.scope===series({p:i})));
  dlg.innerHTML='<div class="split"><h2 id="subjectTitle">'+labels[k]+'</h2>'+b('close',ic('x'),'iconbtn','aria-label="Close"')+'</div><input id="match" class="imfind" type="search" placeholder="Search" aria-label="Search filters"><div class="picklist">'+a.map((v,i)=>'<label><input type="checkbox" value="'+i+'" '+(f[k].includes(v)?'checked':'')+'>'+esc(label(k,v))+'</label>').join('')+'</div><div class="split">'+b('deselect','Clear selection','link')+b('apply','Apply','primary')+'</div>';
  dlg.querySelector('#match').oninput=e=>dlg.querySelectorAll('label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
  dlg.querySelector('[data-do="deselect"]').onclick=()=>dlg.querySelectorAll('input:checked').forEach(i=>i.checked=false);
@@ -100,34 +127,37 @@ function study(){
  '<div class="split imsize"><label>Questions <select id="limit">'+options(['5','10','20','30','50','All'],limit)+'</select></label><label><input id="random" type="checkbox" '+(random?'checked':'')+'> Shuffle</label></div>'+
  b('start',ic('play')+' Start practice · '+(limit==='All'?a.length:Math.min(+limit,a.length)),'primary',hide(!a.length))+
  '<small>'+(!a.length?'No questions match these filters.':both(a)+' available'+(f.scope==='Practice'?' · Student-written practice sets':''))+'</small></section>'+
- '<div class="side"><section class="card stack"><div class="split">'+heading('chart','Your progress')+b('progress',ic('right'),'iconbtn','aria-label="See progress"')+'</div><div><div class="split"><span><strong>'+done+'</strong> <small>of '+Q.length+' reviewed</small></span><b class="active">'+Math.round(done*100/Q.length)+'%</b></div>'+bar(done,Q.length)+'</div><div class="split">'+b('focus:SAQ',ic('pen')+' SAQs only','link')+b('focus:Needs work','Needs work '+ic('right'),'link')+'</div></section>'+
- '<section class="card stack">'+heading('book','Short answers')+'<p class="muted">Write your answer, then reveal the marking scheme. Tick each point you covered. Paper totals are labelled, and the remaining marks are for practice.</p>'+b('info','Read the ICA guidance '+ic('right'),'link')+'</section></div></div>'+
+ '<div class="side"><section class="card stack"><div class="split">'+heading('chart','Your progress')+b('progress',ic('right'),'iconbtn','aria-label="See progress"')+'</div><div><div class="split"><span><strong>'+done+'</strong> <small>of '+Q.length+' reviewed</small></span><b class="active">'+(done&&done*100<Q.length?'&lt;1':Math.round(done*100/Q.length))+'%</b></div>'+bar(done,Q.length)+'</div><div class="split">'+b('focus:SAQ',ic('pen')+' SAQs only','link')+b('focus:Needs work','Needs work '+ic('right'),'link')+'</div></section>'+
+ '<section class="card stack">'+heading('book','Short answers')+'<p class="muted">Write your answer, then reveal the marking scheme. Tick each point you covered. Paper totals are labelled, and the remaining marks are for practice.</p>'+b('info','Read the ICA guidance '+ic('right'),'link')+b('library',ic('book')+' Browse 10 course PDFs','outline')+'</section></div></div>'+
  '<section class="card stack impapers">'+heading('paper','Browse papers')+'<div class="implist">'+papers.map(p=>{let z=Q.filter(q=>q.p===p);return b('paper:'+p,'<span>'+esc(P[p])+'<small>'+both(z)+'</small></span>'+ic('right'),'outline')}).join('')+'</div><small>ICA 2022 skips Q17 in the scan. Final 2022 contains 34 MCQs and 14 SAQs. Student recalls may have incomplete wording. Open the original page after answering to compare.</small></section>'
 }
 function list(){
  const a=pool(),at=page*20;
- $('found').innerHTML='<div class="split"><b>'+a.length+' questions</b>'+b('all','Practise selection '+ic('play'),'outline',hide(!a.length))+'</div>'+a.slice(at,at+20).map(q=>b('open:'+q.id,'<span><small>'+fullname(q)+' · '+kind(q)+' · '+esc(q.t)+'</small>'+esc(q.q)+'<small>'+state(q)+(saved(q.id)?' · Saved':'')+'</small></span>'+ic('right'),'imline')).join('')+(a.length?'<div class="split">'+b('page:-1','Previous','outline',hide(!page))+'<small>Page '+(page+1)+' of '+Math.ceil(a.length/20)+'</small>'+b('page:1','Next','outline',hide(at+20>=a.length))+'</div>':'<p class="muted">No matches. '+(route==='saved'?'Use the bookmark on a question to save it.':'Try clearing your filters.')+'</p>')
+ $('found').innerHTML='<div class="split"><b>'+a.length+(a.length===1?' question':' questions')+'</b>'+b('all','Practise selection '+ic('play'),'outline',hide(!a.length))+'</div>'+a.slice(at,at+20).map(q=>b('open:'+q.id,'<span><small>'+fullname(q)+' · '+kind(q)+' · '+esc(q.t)+'</small>'+esc(q.q)+'<small>'+state(q)+(saved(q.id)?' · Saved':'')+'</small></span>'+ic('right'),'imline')).join('')+(a.length?'<div class="split">'+b('page:-1','Previous','outline',hide(!page))+'<small>Page '+(page+1)+' of '+Math.ceil(a.length/20)+'</small>'+b('page:1','Next','outline',hide(at+20>=a.length))+'</div>':'<p class="muted">No matches. '+(route==='saved'?'Use the bookmark on a question to save it.':'Try clearing your filters.')+'</p>')
 }
 function bank(){
  main.innerHTML='<div class="sectionhead"><h1>'+(route==='saved'?'Saved questions':'Question bank')+'</h1></div><div class="card stack"><input class="imfind" id="search" placeholder="Search cases, questions or options" aria-label="Search questions" type="search" value="'+esc(f.search)+'">'+filters()+'</div><div class="card stack impapers" id="found"></div>';list();
  $('search').oninput=e=>{f.search=e.target.value;page=0;list()}
 }
 function lectures(){
- main.innerHTML='<div class="sectionhead"><div><h1>Lectures & readings</h1><p>Explore the pages linked to answers across all four courses.</p></div></div><section class="card stack"><input type="search" id="search" class="imfind" placeholder="Search teaching materials" aria-label="Search teaching materials"><div id="lect"></div></section>';
+ main.innerHTML='<div class="sectionhead"><div><h1>Lectures & readings</h1><p>Browse 10 complete Integrated PDFs and the pages linked to questions across all four courses.</p></div></div><section class="card stack"><input type="search" id="search" class="imfind" placeholder="Search teaching materials" aria-label="Search teaching materials"><div id="lect"></div></section>';
  function show(){let html='';for(let i of units){
   if(!title(i).toLowerCase().includes($('search').value.toLowerCase()))continue;
   let a=Q.filter(q=>q.r.some(r=>r.startsWith(i+'.'))),refs=unique(a.flatMap(q=>q.r).filter(r=>r.startsWith(i+'.'))).sort((x,y)=>+x.split('.')[1]-y.split('.')[1]);
-  html+='<div class="split imlecture"><div><small>'+course(i)+' · '+refs.length+' linked page'+(refs.length===1?'':'s')+'</small><h3>'+esc(D[i])+'</h3></div><div class="row">'+b('docs:'+i,'View pages','link')+b('lec:'+i,a.length+' questions','outline')+'</div></div>'
+  const complete=fullBook(i);
+  html+='<div class="split imlecture"><div><small>'+course(i)+' · '+(complete?allPages(i).length+' pages · Complete PDF':refs.length+' linked page'+(refs.length===1?'':'s'))+'</small><h3>'+esc(D[i])+'</h3></div><div class="row">'+(complete?b('full:'+i,'Open PDF','link'):'')+(refs.length?b('docs:'+i,complete?'Linked pages':'View pages','link')+b('lec:'+i,a.length+(a.length===1?' question':' questions'),'outline'):'<small>Reading only</small>')+'</div></div>'
  }$('lect').innerHTML=html||'No matching materials.'}
  $('search').oninput=show;show()
 }
 function refs(q){
- return '<section class="stack imrefs"><h3>Supporting material</h3>'+q.r.map((r,i)=>{
-  const [u,n]=r.split('.');
-  return b('view:'+i,ic('slide')+'<span><small>'+course(u)+' · Page '+n+'</small>'+esc(D[u])+'</span>'+ic('right'),'imsource')
+ const groups=unique(q.r.map(r=>r.split('.')[0]));
+ return '<section class="stack imrefs"><h3>Supporting material</h3>'+groups.map(u=>{
+  let links=q.r.filter(r=>r.startsWith(u+'.'));
+  const note=fullBook(u)?' · Slides & notes':Number(u)<50&&!localPages?' · Local file':'';
+  return '<div class="imgroup"><div><small>'+course(u)+note+'</small><h3>'+esc(D[u])+'</h3></div><div class="row">'+links.map(r=>b('view:'+q.r.indexOf(r),'Page '+r.split('.')[1],'imref','aria-label="'+esc(D[u])+' page '+r.split('.')[1]+'"')).join('')+'</div></div>'
  }).join('')+(q.r.length?'':'<small>No matching teaching slide identified. Use the paper and any additional reading below.</small>')+
  (q.links||[]).map((url,i)=>'<a class="imsource" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+ic('book')+'<span><small>Additional reading '+(i+1)+'</small>'+esc(new URL(url).hostname.replace(/^www\./,''))+'</span>↗</a>').join('')+
- b('original',ic('paper')+'<span><small>Original paper · Page '+q.page+'</small>'+esc(P[q.p])+'</span>'+ic('right'),'imsource')+'</section>'
+ b('original',ic('paper')+'<span><small>Original paper · Page '+q.page+(localPages?'':' · Local file')+'</small>'+esc(P[q.p])+'</span>'+ic('right'),'imsource')+'</section>'
 }
 function scheme(q,z){
  let unit=q.marks/q.m.length;
@@ -186,7 +216,13 @@ function progress(inSession=false){
  }).join(''))+'</div>'
 }
 let gallery=[],slide=0,localPages=null;
-function showPages(a,i=0){gallery=a;slide=i;showPage()}
+let backRefs=null;
+function showPages(a,i=0){backRefs=null;gallery=a;slide=i;showPage()}
+function openFull(u,n=1){
+ if(viewer.open&&!backRefs&&gallery.length!==allPages(u).length)backRefs={gallery,slide};
+ if(!viewer.open)backRefs=null;
+ gallery=allPages(u);slide=n-1;showPage()
+}
 function showPage(){
  const id=gallery[slide],[u,n]=id.split('.'),isPaper=u[0]==='p',caption=isPaper?P[+u.slice(1)]:title(u);
  viewer.innerHTML='<div class="split"><h3>'+esc(caption)+' · Page '+n+'</h3>'+b('close',ic('x'),'iconbtn','aria-label="Close viewer"')+'</div><div class="viewer" id="surface"></div><div class="split">'+b('turn:-1',ic('left'),'outline','aria-label="Previous page" '+hide(!slide))+'<small>'+(slide+1)+' / '+gallery.length+'</small>'+b('zoom',ic('zoom')+' Zoom','outline')+b('turn:1',ic('right'),'outline','aria-label="Next page" '+hide(slide===gallery.length-1))+'</div>';
@@ -195,6 +231,18 @@ function showPage(){
  img.onclick=()=>box.classList.toggle('zoom');
  img.onerror=()=>{box.textContent='Page unavailable. See '+caption+', page '+n+'.'};
  if(+u>=100){let [prefix,offset]=+u>=400?['nutrition/',400]:+u>=200?['uro/',200]:['',100];img.src=prefix+'pages/'+(+u-offset)+'-'+n+'.webp';box.append(img);return}
+ if(fullBook(u)){
+  const all=allPages(u);
+  const header=viewer.querySelector('h3');
+  const buttons=document.createElement('div');
+  buttons.className='row imreading';
+  buttons.innerHTML='<label>PDF page <select id="readPage" aria-label="Go to PDF page">'+options(all.map(k=>k.split('.')[1]),n)+'</select> of '+all.length+'</label>'+(gallery.length!==all.length?b('full:'+u+':'+n,'Browse full PDF','link'):'')+(backRefs?b('backrefs','Back to references','link'):'');
+  header.parentElement.after(buttons);
+  $('readPage').onchange=e=>openFull(u,+e.target.value);
+  box.innerHTML='<p class="imwait">Opening page…</p>';
+  readSlide(id).then(src=>{if(!box.isConnected)return;img.src=src;box.replaceChildren(img)}).catch(()=>{box.innerHTML='<p class="imwait">This page could not load. '+b('retry','Retry','link')+'</p>'});
+  return
+ }
  const data=localPages?.[id];
  if(data){img.src='data:image/webp;base64,'+data;box.append(img);return}
  viewer.querySelector('[data-do="zoom"]').hidden=true;
@@ -227,6 +275,12 @@ document.addEventListener('change',e=>{
  const next=main.querySelector('[data-do="move:1"]');
  if(next&&user.s.at!==user.s.ids.length-1)next.innerHTML=(z.done||z.ticks.length?'Next':'Skip')+ic('right')
 });
+document.addEventListener('keydown',e=>{
+ if(!viewer.open||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
+ if((e.key==='ArrowRight'&&slide+1<gallery.length)||(e.key==='ArrowLeft'&&slide>0)){
+  e.preventDefault();slide+=e.key==='ArrowRight'?1:-1;showPage()
+ }
+});
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-do]');if(!el||el.disabled)return;
  const [action,v,w]=el.dataset.do.split(':'),s=user.s;
@@ -242,6 +296,9 @@ document.addEventListener('click',e=>{
  d.showModal();break}
  case 'guide':$('subjectDialog').close();showPages(['p8.1','p8.2','p8.3']);break;
  case 'view':showPages(current().r,+v);break;
+ case 'full':openFull(v,Number(w)||1);break;
+ case 'retry':showPage();break;
+ case 'backrefs':showPages(backRefs.gallery,backRefs.slide);break;
  case 'docs':showPages(unique(Q.flatMap(q=>q.r).filter(r=>r.startsWith(v+'.'))).sort((x,y)=>+x.split('.')[1]-y.split('.')[1]));break;
  case 'set':f[v]=w;if(v==='scope')f.p=[];page=0;draw();break;
  case 'pick':pick(v);break;
@@ -251,6 +308,7 @@ document.addEventListener('click',e=>{
  case 'focus':reset();if(v==='SAQ')f.type=v;else f.state=v;go('bank');break;
  case 'page':page+=+v;list();window.scrollTo(0,0);break;
  case 'progress':go('progress');break;
+ case 'library':go('lectures');break;
  case 'start':{let a=pool();if(random)for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}launch(a.slice(0,limit==='All'?a.length:+limit));break}
  case 'all':launch(pool());break;
  case 'open':{let a=pool();launch(a,a.indexOf(by[v]));break}

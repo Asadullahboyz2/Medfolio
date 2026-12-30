@@ -79,3 +79,16 @@
 .iminfo ul{margin:0;padding-left:22px}
 .iminfo li+li{margin-top:6px}
 @media(max-width:650px){.im .imart{height:80%}}
+.imgroup{padding:13px 16px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;gap:12px 20px;justify-content:space-between;flex-wrap:wrap}
+.imgroup small{font-size:.78rem}
+.imgroup h3{font-weight:570;font-size:.925rem;letter-spacing:-.018em}
+.imgroup .row{gap:7px}
+.imref{color:var(--brand);background:var(--wash);padding:7px 10px;border-radius:7px;font-size:.82rem;white-space:nowrap}
+.imref:hover{background:var(--light)}
+.imreading{margin-top:10px;gap:15px}
+.imreading label,.imreading .link{font-size:.85rem}
+.imreading select{padding:4px 10px;min-height:32px;width:auto;margin:0 5px}
+.imwait{padding:40px 20px;color:var(--muted)}
+.im #viewer:has(.imreading) .viewer,.im #viewer:has(.imreading) img{max-height:calc(95dvh - 218px)}
+.im #viewer:has(.imreading) .viewer.zoom img{max-height:none}
+@media(max-width:650px){.imreading{gap:10px}.im #viewer:has(.imreading) .viewer,.im #viewer:has(.imreading) img{max-height:calc(95dvh - 255px)}.im .imlecture .row{gap:12px}.im .imlecture .link{font-size:.82rem}.im .imlecture .outline{font-size:.79rem;min-height:38px;padding:6px 10px}}
