@@ -46,3 +46,6 @@
 .nutrition .auditbtn{font-size:.875rem}
 @media(max-width:590px){.nutrition .hero .art img{width:97%;left:1%}.nutrition .examchoices{gap:4px}.nutrition .examchoices button{padding-inline:2px;font-size:.8rem}.nutrition .examchoices button:first-child{flex:1.55}.nutrition .hero .data{gap:9px}.nutrition .hero .data button{font-size:.74rem}}
 @media(max-width:360px){.nutrition .examchoices button{font-size:.729rem}.nutrition .hero .data button svg{display:none}}
+@media(max-width:960px){.courses a small{display:none}}
+@media(max-width:665px){.courses{gap:4px}.courses>span{display:none}.courses a{flex:1;justify-content:center;white-space:nowrap;font-size:.793rem;gap:5px;padding:8px 3px}}
+@media(max-width:490px){.courses{display:grid;grid-template-columns:1fr 1fr}.courses a{justify-content:flex-start;padding:7px 12px;gap:8px}}
