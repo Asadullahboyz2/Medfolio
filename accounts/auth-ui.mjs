@@ -10,7 +10,7 @@ const field=(label,type,autocomplete,required=true)=>{
   if(type==='password')input.maxLength=4096;
   wrap.append(input);return {wrap,input};
 };
-export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{},onDelete=async()=>{},getSyncStatus=()=>null,onMigration=null,onRetry=null,hasConflict=()=>false,onConflict=null}) {
+export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{},onDelete=async()=>{},getSyncStatus=()=>null,onMigration=null,onRetry=null,hasConflict=()=>false,onConflict=null,isDeletionPending=()=>false}) {
   const quick=q(document,'.quick');if(!quick)return null;
   const btn=el('button',null,'mf-account-button');btn.type='button';
   const symbol=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -100,11 +100,11 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
         button('I have verified my email',()=>run(async()=>{await sdk.reload(user);await sdk.getIdToken(user,true);if(user.emailVerified){location.reload()}else message('Email is not verified yet. Check your inbox.',true)})));
     }else{
       dialog.append(el('p',getSyncStatus()||'Account connected. This development build does not yet synchronise progress.','muted'));
-      if(onMigration)dialog.append(button('Migrate existing progress',()=>{dialog.close();onMigration(user)}));
+      if(onMigration&&!isDeletionPending())dialog.append(button('Migrate existing progress',()=>{dialog.close();onMigration(user)}));
       if(hasConflict()&&onConflict){
         dialog.append(el('p','Two devices made incompatible session changes. Choose which session record to retain. Separate answers and other merged records are preserved.','muted'));
         dialog.append(button('Keep this device’s session',()=>run(()=>onConflict('local'))),button('Keep cloud session',()=>run(()=>onConflict('cloud'))));
-      }else if(onRetry)dialog.append(button('Sync and refresh progress',()=>run(onRetry),'link'));
+      }else if(onRetry&&!isDeletionPending())dialog.append(button('Sync and refresh progress',()=>run(onRetry),'link'));
     }
     const name=field('Display name','text','name');name.input.value=user.displayName||'';name.input.maxLength=80;
     const form=el('form',null,'mf-account-form');const save=el('button','Save name','outline');save.type='submit';form.append(name.wrap,save);
@@ -112,9 +112,9 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
     if(user.providerData.some(p=>p.providerId==='password'))dialog.append(button('Send password reset email',()=>run(async()=>{await sdk.sendPasswordResetEmail(auth,user.email);message('Check your email for a password reset link.')}),'link'));
 
     dialog.append(button('Sign out',()=>run(async()=>{await onBeforeSignOut(user);await sdk.signOut(auth)}),'outline mf-signout'));
-    dialog.append(button('Delete account',()=>{heading('Delete your account?');dialog.append(el('p','This permanently deletes your Medfolio account and its cloud study progress. Guest progress is separate.','muted'),button('Cancel',profile),button('Delete my account',()=>run(async()=>{await onDelete(user);await sdk.deleteUser(user)}),'mf-danger'))},'link mf-danger-link'));privacy();
+    dialog.append(button('Delete account',()=>{heading('Delete your account?');dialog.append(el('p','This permanently deletes your Medfolio account and its cloud study progress, including unsynced changes. Other devices will no longer be able to restore deleted records. Guest progress is separate.','muted'),button('Cancel',profile),button('Delete my account',()=>run(async()=>{await onDelete(user);try{await sdk.deleteUser(user)}catch(e){message('Study data was deleted, but account removal did not finish. '+authMessage(e),true)}}),'mf-danger'))},'link mf-danger-link'));privacy();
   }
-  btn.addEventListener('click',()=>open());dialog.addEventListener('close',()=>{dialog.replaceChildren();activeMessage=null});
+  btn.addEventListener('click',()=>open());dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});dialog.addEventListener('close',()=>{dialog.replaceChildren();activeMessage=null});
   if(!initialUser){
     let dismissed=false;try{dismissed=sessionStorage.getItem('mf:guest-note-dismissed')==='1'}catch{}
     if(!dismissed){

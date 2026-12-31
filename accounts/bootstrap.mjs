@@ -18,11 +18,11 @@ const unavailableStorage={getItem(){return null},setItem(){throw new Error('Brow
 function browserStorage(name){try{return window[name]}catch{return unavailableStorage}}
 const browserSession=browserStorage('sessionStorage');
 let storage=createStudyStorage({uid,guestStorage:browserStorage('localStorage'),sessionStorage:browserSession});
-let cloud=null,accountDraft=null;
+let cloud=null,accountDraft=null,cloudDeletionComplete=false;
 let syncNotice=null;
 function showSyncStatus(text){
   if(!syncNotice){syncNotice=document.createElement('div');syncNotice.className='mf-sync-notice';syncNotice.setAttribute('role','status');document.querySelector('main')?.before(syncNotice)}
-  const warning=/unavailable|not yet synced|conflict|another device|verify your email|storage is unavailable/i.test(text);
+  const warning=/unavailable|not yet synced|conflict|another device|verify your email|deletion pending|storage is unavailable/i.test(text);
   syncNotice.hidden=!warning;syncNotice.textContent=warning?text:'';
 }
 const isCurrent=()=>connection?.auth.currentUser?.uid===uid;
@@ -61,15 +61,17 @@ const ui=mountAccount({connection,initialUser,
   getSyncStatus:()=>cloud?.status()||(initialUser?.emailVerified?'Cloud service unavailable. Refresh when connected; study progress is currently only in this browser session.':null),
   onRetry:cloud?async()=>{await timeout(cloud.retry(),12000);location.reload()}:null,
   hasConflict:()=>cloud?.hasConflict(),
+  isDeletionPending:()=>cloud?.isDeletionPending(),
   onConflict:cloud?async selection=>{await timeout(cloud.resolve(selection),12000);location.reload()}:null,
   onBeforeSignOut:async()=>{if(activeProgress?.hasPending())try{await timeout(activeProgress.flushAll(),10000)}catch{if(!confirm('Some progress is not synced. Sign out anyway and discard these unsynced changes?'))throw {code:'medfolio/unsynced'}}},
   onDelete:async user=>{
     const token=await connection.authSdk.getIdTokenResult(user);
     if(Date.now()-new Date(token.authTime).getTime()>5*60*1000)throw {code:'auth/requires-recent-login'};
     if(user.emailVerified&&!cloud)throw {code:'medfolio/cloud-unavailable'};
-    if(cloud)await timeout(cloud.deleteAll(),20000);
+    if(cloud&&!cloudDeletionComplete){await timeout(cloud.deleteAll(),20000);cloudDeletionComplete=true;}
+    if(accountDraft)accountDraft.close();
   },
-  onMigration:cloud?user=>openMigration({user,storage:cloud,isCurrentUser:isCurrent}):null
+  onMigration:cloud?user=>{if(!cloud.isDeletionPending())openMigration({user,storage:cloud,isCurrentUser:isCurrent})}:null
 });
 if(connection){
   let changing=false;

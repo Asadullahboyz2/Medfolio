@@ -52,7 +52,9 @@ try{
  console.log('Real Auth SDK: signup, profile, verification and verified-token rules passed');
 
  const left=store(a,uid);stores.push(left);await left.load();
+ console.log('Saving first device progress');
  left.setItem(key,JSON.stringify({saved:['A'],session:{sessionId:'example',ids:['A','B'],pos:1,picks:{A:0},mode:'Practice'}}));await left.flushAll();
+ console.log('First save committed; signing in on second client');
  const signed=await signInWithEmailAndPassword(b.auth,email,pass);
  assert.equal(signed.user.uid,uid);assert.equal(signed.user.displayName,'Synthetic QA student');
  const right=store(b,uid);stores.push(right);await right.load();
@@ -60,9 +62,12 @@ try{
  right.setItem(key,JSON.stringify({...state,saved:['A','B']}));
  const desktop=JSON.parse(left.getItem(key));
  left.setItem(key,JSON.stringify({...desktop,results:{A:{choice:0,ok:true}}}));
+ console.log('Running concurrent saves with strict revisions');
  await Promise.all([left.flushAll(),right.flushAll()]);
+ console.log('Concurrent saves committed');
  const merged=JSON.parse((await remote(a,uid).load()).get(key));
  assert.deepEqual(merged.saved,['A','B']);assert.equal(merged.results.A.ok,true);
+ console.log('Testing transactional import');
  const payload={format:'medfolio-progress-v1',progress:{[key]:{saved:['legacy']}}};
  assert.equal((await left.migrate(payload)).duplicate,false);
  assert.equal((await left.migrate(payload)).duplicate,true);
@@ -80,8 +85,14 @@ try{
  await assert.rejects(signInWithEmailAndPassword(a.auth,email,pass));
  const reset=await signInWithEmailAndPassword(a.auth,email,newPass);
  assert.equal(reset.user.uid,uid);
+ await signInWithEmailAndPassword(b.auth,email,newPass);
  const deleting=store(a,uid);stores.push(deleting);await deleting.load();
- await deleting.deleteAll();assert.equal((await remote(a,uid).load()).size,0);
+ await deleting.deleteAll();
+ assert.equal((await sdk.getDocsFromServer(sdk.collection(a.db,'users',uid,'progress'))).size,0);
+ assert.equal((await sdk.getDocsFromServer(sdk.collection(a.db,'users',uid,'imports'))).size,0);
+ await assert.rejects(remote(a,uid).load(),e=>e.code==='medfolio/deletion-pending');
+ await assert.rejects(sdk.setDoc(sdk.doc(b.db,'users',uid,'progress',key),{v:1,data:'{}',revision:1,updatedAt:sdk.serverTimestamp()}),e=>e.code==='permission-denied');
+ await assert.rejects(remote(b,uid).save(key,{}, {saved:['stale']},null),e=>e.code==='medfolio/deletion-pending');
  await deleteUser(reset.user);
  await assert.rejects(signInWithEmailAndPassword(a.auth,email,newPass));
  await deleteUser(second.user);

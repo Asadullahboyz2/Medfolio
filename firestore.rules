@@ -7,6 +7,11 @@ service cloud.firestore {
     function verified(uid) {
       return owner(uid) && request.auth.token.email_verified == true;
     }
+    // A permanent minimal deletion marker blocks stale authenticated devices
+    // from recreating records after an owner requests account deletion.
+    function notDeleting(uid) {
+      return !existsAfter(/databases/$(database)/documents/users/$(uid)/account/deletion);
+    }
     function validProgressKey(k) {
       return k in [
         'mf:medi4303:v1', 'mf:medi4303:spot:v1', 'mf:medi4304:v1',
@@ -27,21 +32,30 @@ service cloud.firestore {
     match /users/{uid}/progress/{key} {
       allow get: if verified(uid) && validProgressKey(key);
       allow list: if verified(uid);
-      allow create: if verified(uid) && validProgressKey(key) && validProgress()
+      allow create: if verified(uid) && notDeleting(uid) && validProgressKey(key) && validProgress()
         && request.resource.data.revision == 1;
-      allow update: if verified(uid) && validProgressKey(key) && validProgress()
+      allow update: if verified(uid) && notDeleting(uid) && validProgressKey(key) && validProgress()
         && request.resource.data.revision == resource.data.revision + 1;
       allow delete: if owner(uid) && validProgressKey(key);
     }
     match /users/{uid}/imports/{id} {
       allow read: if verified(uid);
-      allow create: if verified(uid) && id.matches('^[0-9a-f]{64}$')
+      allow create: if verified(uid) && notDeleting(uid) && id.matches('^[0-9a-f]{64}$')
         && request.resource.data.keys().hasOnly(['v','createdAt'])
         && request.resource.data.keys().hasAll(['v','createdAt'])
         && request.resource.data.v == 1
         && request.resource.data.createdAt == request.time;
       allow delete: if owner(uid);
       allow update: if false;
+    }
+    match /users/{uid}/account/deletion {
+      allow get: if owner(uid);
+      allow create: if owner(uid)
+        && request.resource.data.keys().hasOnly(['v','requestedAt'])
+        && request.resource.data.keys().hasAll(['v','requestedAt'])
+        && request.resource.data.v == 1
+        && request.resource.data.requestedAt == request.time;
+      allow list, update, delete: if false;
     }
     match /{document=**} {
       allow read, write: if false;

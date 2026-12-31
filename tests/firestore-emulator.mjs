@@ -39,5 +39,17 @@ try {
  await assertFails(setDoc(doc(b,'users','alice','imports','b'.repeat(64)),{v:1,createdAt:serverTimestamp()}));
  await assertFails(deleteDoc(doc(b,'users','alice','imports','a'.repeat(64))));
  await assertSucceeds(deleteDoc(marker));
+ const lock=doc(a,'users','alice','account','deletion');
+ await assertSucceeds(setDoc(ref(a),data()));
+ await assertFails(setDoc(doc(b,'users','alice','account','deletion'),{v:1,requestedAt:serverTimestamp()}));
+ await assertFails(setDoc(lock,{v:1,requestedAt:serverTimestamp(),extra:'invalid'}));
+ await assertSucceeds(setDoc(lock,{v:1,requestedAt:serverTimestamp()}));
+ await assertSucceeds(getDoc(lock));await assertFails(getDoc(doc(b,'users','alice','account','deletion')));
+ await assertFails(setDoc(ref(a),data(2)));
+ await assertFails(setDoc(ref(a,'alice','mf:medi4305:v1'),data()));
+ await assertFails(setDoc(doc(a,'users','alice','imports','b'.repeat(64)),{v:1,createdAt:serverTimestamp()}));
+ await assertFails(deleteDoc(lock));await assertFails(setDoc(lock,{v:1,requestedAt:serverTimestamp()}));
+ await assertSucceeds(deleteDoc(ref(a)));
+ console.log('Deletion lock denies stale writes even with a valid owner token');
  console.log('Firestore emulator ownership, verification, validation, revision and import-marker checks passed.');
 }finally{await env.cleanup()}

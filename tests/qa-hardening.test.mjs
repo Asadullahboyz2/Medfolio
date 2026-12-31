@@ -56,7 +56,7 @@ function fakeFirestore(){
  const snapshot=(path)=>({exists:()=>records.has(path),data:()=>records.get(path)});
  const sdk={
   collection:(_,...path)=>path.join('/'),doc:(prefix,id)=>prefix+'/'+id,
-  serverTimestamp:()=>'<serverTimestamp>',
+  serverTimestamp:()=>'<serverTimestamp>',getDocFromServer:async p=>snapshot(p),
   getDocsFromServer:async prefix=>({docs:[...records.keys()].filter(p=>p.startsWith(prefix+'/')).map(p=>({id:p.split('/').at(-1),ref:p,data:()=>records.get(p)}))}),
   runTransaction:async(_,fn)=>{const writes=[];const result=await fn({get:async p=>{if(writes.length)throw Error('Read after write');return snapshot(p)},set:(p,v)=>writes.push([p,v])});for(const[p,v]of writes){records.set(p,v);ops.push(p)}return result},
   writeBatch:()=>{const paths=[];return{delete:p=>paths.push(p),commit:async()=>paths.forEach(p=>records.delete(p))}}
@@ -122,4 +122,56 @@ test('every course uses the shared bootstrap and retains its course-specific scr
   assert.ok(matches.length>0,path);
   for(const [,script]of matches)assert.ok(readFileSync(new URL('../'+script,import.meta.url)).length>0,script);
  }
+});
+test('a server deletion lock purges pending and cached data on reload and prevents new writes',async()=>{
+ const sessionStorage=new MemoryStorage();
+ sessionStorage.setItem(accountKey('A',key),JSON.stringify(normalized({saved:['private']})));
+ const remote={load:async()=>{throw Object.assign(Error('Account deletion pending'),{code:'medfolio/deletion-pending'})},save:async()=>{throw Error('must not save')},deleteAll:async()=>{}};
+ const a=createCloudStorage({uid:'A',sessionStorage,remote,getCurrentUid:()=> 'A'});
+ await a.load();assert.equal(a.isDeletionPending(),true);assert.equal(a.getItem(key),null);
+ assert.equal(sessionStorage.length,0);assert.throws(()=>a.setItem(key,JSON.stringify({saved:['private']})),/deletion pending/i);
+ await a.deleteAll();await a.deleteAll(); // safe retry after Auth deletion failed
+ assert.equal(sessionStorage.length,0);
+});
+test('deletion sets the lock before deleting cloud data and cannot re-create it on retry',async()=>{
+ const {records,ops,sdk}=fakeFirestore();
+ const r=firestoreRemote({sdk,db:{}},'A',()=>true);
+ await r.save(key,normalized({}),normalized({saved:['private']}),null);
+ await r.deleteAll();
+ const lock='users/A/account/deletion';assert.ok(records.has(lock));assert.equal(records.size,1);
+ assert.equal(ops.at(-1),lock);
+ await assert.rejects(r.save(key,normalized({}),normalized({saved:['old']}),null),e=>e.code==='medfolio/deletion-pending');
+ await assert.rejects(r.load(),e=>e.code==='medfolio/deletion-pending');
+ await r.deleteAll();assert.equal(ops.filter(x=>x===lock).length,1);
+});
+test('deletion does not upload unsynced changes or permit a late save to restore session cache',async()=>{
+ const sessionStorage=new MemoryStorage(),save=deferred();let writes=0;
+ const remote={load:async()=>new Map(),save:()=>{writes++;return save.promise},deleteAll:async()=>{}};
+ const a=createCloudStorage({uid:'A',sessionStorage,remote,getCurrentUid:()=> 'A'});
+ await a.load();a.setItem(key,JSON.stringify({saved:['private']}));
+ const flushing=a.flushAll();await a.deleteAll();
+ save.resolve(normalized({saved:['private']}));await assert.rejects(flushing);
+ assert.equal(writes,1);assert.equal(sessionStorage.length,0);assert.equal(a.hasPending(),false);
+});
+test('strict revision denial retries only after proving a competing server revision changed',async()=>{
+ const {records,sdk}=fakeFirestore(),path='users/A/progress/'+key;
+ const r=firestoreRemote({sdk,db:{}},'A',()=>true);
+ const base=normalized({saved:['base']});
+ await r.save(key,normalized({}),base,null);
+ const original=sdk.runTransaction;
+ let attempts=0;
+ sdk.runTransaction=async(db,fn)=>{
+  if(++attempts>1)return original(db,fn);
+  await fn({get:async p=>({exists:()=>records.has(p),data:()=>records.get(p)}),set:()=>{}});
+  records.set(path,{v:1,data:JSON.stringify(normalized({saved:['base','remote']})),revision:2,updatedAt:0});
+  throw Object.assign(Error('permission-denied'),{code:'permission-denied'});
+ };
+ const result=await r.save(key,base,normalized({saved:['base','local']}),null);
+ assert.equal(attempts,2);assert.deepEqual(result.saved,['base','remote','local']);assert.equal(records.get(path).revision,3);
+ attempts=0;sdk.runTransaction=async(db,fn)=>{
+  attempts++;await fn({get:async p=>({exists:()=>records.has(p),data:()=>records.get(p)}),set:()=>{}});
+  throw Object.assign(Error('permission-denied'),{code:'permission-denied'});
+ };
+ await assert.rejects(r.save(key,result,normalized({saved:['base','remote','local','bad']}),null),/permission-denied/);
+ assert.equal(attempts,1);
 });

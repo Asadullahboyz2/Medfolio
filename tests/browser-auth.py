@@ -47,6 +47,7 @@ const snapshot=v=>({exists:()=>v!==null,data:()=>v});
 export const getFirestore=()=>({});
 export const collection=(_,...parts)=>parts.join('/');
 export const doc=(p,k)=>p+'/'+k;
+export const getDocFromServer=async p=>snapshot(await call('get',p));
 export const getDocsFromServer=async p=>({docs:(await call('list',p)).map(([ref,data])=>({id:ref.split('/').at(-1),ref,data:()=>data}))});
 export const serverTimestamp=()=>Date.now();
 export const runTransaction=async(_,fn)=>{const writes=[];const result=await fn({get:async p=>snapshot(await call('get',p)),set:(p,v)=>writes.push([p,v])});await call('write',writes);return result};
@@ -195,7 +196,7 @@ with sync_playwright() as p:
  signin(device)
  account(device);click(device,'Delete account')
  change_page(device,lambda:click(device,'Delete my account'))
- assert not any(k.startswith('users/sample@example.test/') for k in records)
+ assert set(k for k in records if k.startswith('users/sample@example.test/'))=={'users/sample@example.test/account/deletion'}
  assert saved(device)==[]
  print('Google flow, account isolation, reset and account deletion passed')
 
