@@ -1,5 +1,5 @@
 import {passwordChecks,validPassword,authMessage} from './auth-policy.mjs';
-import {analyticsEnabled,setAnalyticsPreference} from './analytics.mjs';
+import {analyticsEnabled,setAnalyticsPreference,ANALYTICS_KEY} from './analytics.mjs';
 const q = (root,sel) => root.querySelector(sel);
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node};
 const button=(text,action,cls='outline')=>{let b=el('button',text,cls);b.type='button';b.addEventListener('click',action);return b};
@@ -31,14 +31,14 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
   const persistence=trusted=>sdk.setPersistence(auth,trusted?sdk.browserLocalPersistence:sdk.browserSessionPersistence);
   const open=(which='login')=>{mode=which;render();if(!dialog.open)dialog.showModal()};
   function privacy(){
-    const row=el('div',null,'mf-auth-privacy');const label=el('label',null,'mf-trust');const c=el('input');c.type='checkbox';c.checked=analyticsEnabled();
+    const row=el('div',null,'mf-auth-privacy');const label=el('label',null,'mf-trust');const c=el('input');c.type='checkbox';c.checked=analyticsEnabled();c.id='mf-analytics-consent';
     label.append(c,el('span','Allow optional website usage analytics'));
     c.addEventListener('change',()=>{setAnalyticsPreference(connection,c.checked).catch(()=>message('Analytics preference saved; analytics is unavailable right now.'))});
     const a=el('a','Privacy and study data','link');a.href='privacy.html';a.target='_blank';a.rel='noopener noreferrer';
     row.append(label,a);dialog.append(row);
   }
   function render() {
-    if(!connection){heading('Account service unavailable');dialog.append(el('p','You can still study as a guest. Reconnect and refresh to sign in.','muted'));return}
+    if(!connection){heading('Account service unavailable');dialog.append(el('p','You can still study as a guest. Reconnect and refresh to sign in.','muted'));privacy();return}
     if(user){profile();return}
     heading(mode==='signup'?'Create your Medfolio account':mode==='reset'?'Reset password':'Sign in to Medfolio');
     dialog.append(el('p',mode==='reset'?'Enter your email address to request a reset link.':'Save your progress and study across devices. Guest access is always available.','muted'));
@@ -114,6 +114,7 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
     dialog.append(button('Sign out',()=>run(async()=>{await onBeforeSignOut(user);await sdk.signOut(auth)}),'outline mf-signout'));
     dialog.append(button('Delete account',()=>{heading('Delete your account?');dialog.append(el('p','This permanently deletes your Medfolio account and its cloud study progress, including unsynced changes. Other devices will no longer be able to restore deleted records. Guest progress is separate.','muted'),button('Cancel',profile),button('Delete my account',()=>run(async()=>{await onDelete(user);try{await sdk.deleteUser(user)}catch(e){message('Study data was deleted, but account removal did not finish. '+authMessage(e),true)}}),'mf-danger'))},'link mf-danger-link'));privacy();
   }
+  window.addEventListener('storage',e=>{if(e.key===ANALYTICS_KEY||e.key===null){const checkbox=q(dialog,'#mf-analytics-consent');if(checkbox)checkbox.checked=e.newValue==='yes'}});
   btn.addEventListener('click',()=>open());dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});dialog.addEventListener('close',()=>{dialog.replaceChildren();activeMessage=null});
   if(!initialUser){
     let dismissed=false;try{dismissed=sessionStorage.getItem('mf:guest-note-dismissed')==='1'}catch{}

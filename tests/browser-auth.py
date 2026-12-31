@@ -53,7 +53,13 @@ export const serverTimestamp=()=>Date.now();
 export const runTransaction=async(_,fn)=>{const writes=[];const result=await fn({get:async p=>snapshot(await call('get',p)),set:(p,v)=>writes.push([p,v])});await call('write',writes);return result};
 export const writeBatch=()=>{const paths=[];return{delete:p=>paths.push(p),commit:async()=>call('delete',paths)}};
 """
-modules={'firebase-app.js':firebase_app,'firebase-auth.js':firebase_auth,'firebase-firestore.js':firebase_firestore,'firebase-app-check.js':firebase_check}
+firebase_analytics="""
+export const isSupported=async()=>true;
+export const initializeAnalytics=(_app,options)=>{sessionStorage.setItem('test-analytics-config',JSON.stringify(options.config));return {}};
+export const setConsent=c=>sessionStorage.setItem('test-analytics-consent',JSON.stringify(c));
+export const setAnalyticsCollectionEnabled=(_service,enabled)=>sessionStorage.setItem('test-analytics-enabled',enabled?'yes':'no');
+"""
+modules={'firebase-analytics.js':firebase_analytics,'firebase-app.js':firebase_app,'firebase-auth.js':firebase_auth,'firebase-firestore.js':firebase_firestore,'firebase-app-check.js':firebase_check}
 
 def fulfill_json(route,data):
  route.fulfill(status=200,content_type='application/json',body=json.dumps(data))
@@ -109,6 +115,11 @@ def signout(page):
  account(page);change_page(page,lambda:click(page,'Sign out'))
 def saved(page):return page.evaluate("(key)=>JSON.parse(MedfolioStorage.getItem(key)||'{}').saved||[]",key)
 def set_saved(page,ids):page.evaluate("([key,ids])=>MedfolioStorage.setItem(key,JSON.stringify({saved:ids}))",[key,ids])
+def eventually(page,expression,value):
+ for _ in range(50):
+  if page.evaluate(expression)==value:return
+  page.wait_for_timeout(100)
+ raise AssertionError('Expected browser state: '+expression)
 def new_device(browser,width=1440,height=900,offline_sdk=False):
  ctx=browser.new_context(viewport={'width':width,'height':height},service_workers='block')
  if offline_sdk:
@@ -126,6 +137,20 @@ with sync_playwright() as p:
   expect(page.locator('.mf-guest-note')).to_be_visible()
   print('Guest course loads:',html)
  page.goto(base+'index.html#study');ready(page)
+ # Consent starts disabled, and revocation in a second tab stops both tabs.
+ assert page.evaluate("sessionStorage.getItem('test-analytics-config')") is None
+ account(page);checkbox=page.get_by_label('Allow optional website usage analytics')
+ expect(checkbox).not_to_be_checked();checkbox.check()
+ eventually(page,"sessionStorage.getItem('test-analytics-enabled')",'yes')
+ assert page.evaluate("JSON.parse(sessionStorage.getItem('test-analytics-consent')).ad_storage")=='denied'
+ tab2=ctx.new_page();tab2.on('pageerror',lambda e:errors.append(str(e)))
+ tab2.goto(base+'index.html#study');ready(tab2)
+ eventually(tab2,"sessionStorage.getItem('test-analytics-enabled')",'yes')
+ account(tab2);tab2.get_by_label('Allow optional website usage analytics').uncheck()
+ eventually(tab2,"sessionStorage.getItem('test-analytics-enabled')",'no')
+ eventually(page,"sessionStorage.getItem('test-analytics-enabled')",'no')
+ expect(checkbox).not_to_be_checked();tab2.close();click(page,'Close')
+ print('Analytics off by default, explicit consent and cross-tab revocation passed')
  ids=page.evaluate('Q.slice(0,4).map(q=>q.id)')
  guest,private,old,draft=ids
  page.evaluate("([key,id])=>localStorage.setItem(key,JSON.stringify({saved:[id]}))",[key,guest])
@@ -147,7 +172,23 @@ with sync_playwright() as p:
  expect(page.get_by_role('button',name='Migrate existing progress')).to_have_count(0)
  change_page(page,lambda:click(page,'I have verified my email'))
  assert saved(page)==[draft]
- set_saved(page,[draft,private])
+ # Exercise the real quiz controls, not merely direct storage writes.
+ page.locator('main [data-a="shuffle"]').click()
+ page.locator('main [data-a="start"]').click()
+ expect(page.locator('main .question')).to_be_visible()
+ page.locator('main [data-a="pick:0"]').click()
+ page.locator('main [data-a="check"]').click()
+ expect(page.locator('main .feedback')).to_be_visible()
+ current=page.evaluate("(k)=>JSON.parse(MedfolioStorage.getItem(k)).session.ids[0]",key)
+ assert current!=draft
+ private=current
+ old=next(i for i in ids if i not in (private,draft))
+ page.locator('main [data-a^="bm:"]').first.click()
+ page.locator('main [data-a="advance"]').click()
+ quiz=page.evaluate("(k)=>JSON.parse(MedfolioStorage.getItem(k)).session",key)
+ assert quiz['pos']==1 and quiz['picks'][current]==0
+ page.get_by_role('button',name='Save & exit',exact=True).click()
+ expect(page.locator('main [data-a="resume"]')).to_be_visible()
  signout(page)
  assert page.evaluate("(k)=>JSON.parse(localStorage.getItem(k)).saved",key)==[guest]
  assert not page.evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('mf:account-session:'))")
@@ -160,6 +201,11 @@ with sync_playwright() as p:
  assert saved(device)==[]
  signin(device)
  assert set(saved(device))=={draft,private}
+ expect(device.locator('main [data-a="resume"]')).to_be_visible()
+ device.locator('main [data-a="resume"]').click()
+ expect(device.locator('main [data-a="jump:1"]')).to_have_attribute('aria-current','step')
+ assert device.evaluate("(k)=>JSON.parse(MedfolioStorage.getItem(k)).session",key)==quiz
+ device.get_by_role('button',name='Save & exit',exact=True).click()
  account(device);expect(device.get_by_text('Email verified',exact=True)).to_be_visible()
  expect(device.locator('.mf-account-dialog')).to_be_in_viewport()
  click(device,'Close')

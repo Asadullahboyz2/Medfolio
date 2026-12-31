@@ -3,7 +3,7 @@ import {createStudyStorage} from './storage.mjs';
 import {mountAccount} from './auth-ui.mjs';
 import {connectProgress,createCloudStorage,firestoreRemote} from './cloud-progress.mjs';
 import {openMigration} from './migration.mjs';
-import {analyticsEnabled,setAnalyticsPreference} from './analytics.mjs';
+import {analyticsEnabled,refreshAnalyticsPreference,ANALYTICS_KEY} from './analytics.mjs';
 import {cleanBankSession} from './progress-model.mjs';
 const scripts = [...document.querySelectorAll('script[data-medfolio-src]')];
 const timeout = (p,ms)=>new Promise((resolve,reject)=>{
@@ -12,7 +12,12 @@ const timeout = (p,ms)=>new Promise((resolve,reject)=>{
 });
 let connection=null, initialUser=null;
 try { connection=await timeout(connectFirebase(),4000);initialUser=connection.auth.currentUser; }catch{}
-if(connection&&analyticsEnabled())setAnalyticsPreference(connection,true).catch(()=>{});
+if(connection){
+ if(analyticsEnabled())refreshAnalyticsPreference(connection).catch(()=>{});
+ window.addEventListener('storage',event=>{
+  if(event.key===ANALYTICS_KEY||event.key===null)refreshAnalyticsPreference(connection).catch(()=>{});
+ });
+}
 const uid=initialUser?.uid||null;
 const unavailableStorage={getItem(){return null},setItem(){throw new Error('Browser storage unavailable')},get length(){return 0},key(){return null},removeItem(){}};
 function browserStorage(name){try{return window[name]}catch{return unavailableStorage}}
