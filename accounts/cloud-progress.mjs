@@ -12,14 +12,17 @@ export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,stat
  const view=new Map(),pending=new Map();
  const pendingKey=accountKey(uid,'pending');
  let status='Loading account progress…',timer=null,inFlight=null,closed=false,conflict=null,choice=null;
- const tell=x=>{status=x;statusChange(x)};
+ const tell=x=>{if(!closed&&getCurrentUid()===uid){status=x;statusChange(x)}};
  function ensure(){if(closed||getCurrentUid()!==uid)throw Error('Account changed; progress is not accessible')}
  function readCache(key){try{const s=sessionStorage.getItem(accountKey(uid,key));return s?normalize(key,s):null}catch{return null}}
  function retain(){
+  // A late network response must not restore private cache after an account switch.
+  if(closed||getCurrentUid()!==uid)return false;
   try{
    sessionStorage.setItem(pendingKey,JSON.stringify([...pending]));
    for(const [k,v] of view)sessionStorage.setItem(accountKey(uid,k),JSON.stringify(v));
-  }catch{tell('Browser storage is unavailable. Keep this tab open until progress is synced.')}
+   return true;
+  }catch{tell('Browser storage is unavailable. Keep this tab open until progress is synced.');return false}
  }
  try{
   for(const [key,p] of JSON.parse(sessionStorage.getItem(pendingKey)||'[]')){
@@ -27,6 +30,8 @@ export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,stat
   }
  }catch{}
  for(const key of PROGRESS_KEYS){const cached=readCache(key);if(cached)view.set(key,cached)}
+ // A pending snapshot is newer than an ordinary cache and must survive offline reload.
+ for(const [key,p] of pending)view.set(key,p.local);
  async function load(){
   ensure();
   try{
@@ -47,6 +52,7 @@ export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,stat
   ensure();if(inFlight)return inFlight;
   if(conflict&&!choice)throw new ProgressConflict(conflict);
   clearTimeout(timer);
+  if(!pending.size)return;
   inFlight=(async()=>{
    try{
     for(const [key,p] of [...pending]){
@@ -79,7 +85,9 @@ export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,stat
   ensure();const next=normalize(key,raw),prior=view.get(key)||normalize(key,{});
   if(equal(prior,next))return;
   view.set(key,next);const old=pending.get(key);
-  pending.set(key,{base:old?.base||prior,local:next});retain();tell(conflict?'Session conflict — resolve from Account':'Changes waiting to sync');schedule();
+  pending.set(key,{base:old?.base||prior,local:next});
+  if(retain())tell(conflict?'Session conflict — resolve from Account':'Changes waiting to sync');
+  schedule();
  }
  function getItem(key){ensure();if(!PROGRESS_KEYS.includes(key))throw Error('Unknown course');return view.has(key)?JSON.stringify(view.get(key)):null}
  async function migrate(payload){
@@ -91,7 +99,9 @@ export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,stat
  }
  async function deleteAll(){
   ensure();await flushAll();await remote.deleteAll();ensure();
-  view.clear();pending.clear();retain();tell('Cloud progress deleted');
+  // Purge previously cached snapshots before deleting Firebase Auth. If the
+  // Auth deletion needs retrying, refreshing must not recreate deleted data.
+  tell('Cloud progress deleted');close();
  }
  function close(){closed=true;clearTimeout(timer);view.clear();pending.clear();try{clearAccountSession(sessionStorage,uid)}catch{}}
  return {load,getItem,setItem,close,flushAll,resolve,migrate,deleteAll,

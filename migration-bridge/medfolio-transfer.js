@@ -3,7 +3,20 @@
 const target='https://asadullahboyz2.github.io';
 const keys=['mf:medi4303:v1','mf:medi4303:spot:v1','mf:medi4304:v1','mf:medi4305:v1','mf:medi4301:v1',...Array.from({length:3},(_,i)=>'mf:medi4304:mock-v1:'+i)];
 const $=id=>document.getElementById(id);const progress={};let readError=false;
-for(const key of keys){try{const raw=localStorage.getItem(key);if(raw&&new TextEncoder().encode(raw).length<=600000)progress[key]=JSON.parse(raw)}catch{readError=true}}
+// Never export unrelated properties even if an older or externally modified
+// browser entry contains them. Only known Medfolio study fields are accepted.
+const allowed={
+  written:['saved','results','log','night','session','last','keyRevision','nutritionWording','nutritionWording5','finals','mockMinutes'],
+  spot:['seen','star','last','set'],
+  integrated:['saved','results','night','s','schemeVersion'],
+  mock:['current','last','best','tries','version']
+};
+function selectFields(key,value){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid study data');
+ const type=key.includes(':spot:')?'spot':key.includes(':mock-')?'mock':key.includes('4301')?'integrated':'written';
+ return Object.fromEntries(allowed[type].filter(k=>Object.prototype.hasOwnProperty.call(value,k)).map(k=>[k,value[k]]));
+}
+for(const key of keys){try{const raw=localStorage.getItem(key);if(raw&&new TextEncoder().encode(raw).length<=600000)progress[key]=selectFields(key,JSON.parse(raw))}catch{readError=true}}
 const count=Object.keys(progress).length;
 const payload={format:'medfolio-progress-v1',progress};
 let nonce='';try{nonce=decodeURIComponent(location.hash.slice(1))}catch{}

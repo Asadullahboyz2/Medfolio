@@ -102,7 +102,7 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
       dialog.append(el('p',getSyncStatus()||'Account connected. This development build does not yet synchronise progress.','muted'));
       if(onMigration)dialog.append(button('Migrate existing progress',()=>{dialog.close();onMigration(user)}));
       if(hasConflict()&&onConflict){
-        dialog.append(el('p','Two devices changed the same unfinished session. Choose which session to retain. Other merged records are preserved.','muted'));
+        dialog.append(el('p','Two devices made incompatible session changes. Choose which session record to retain. Separate answers and other merged records are preserved.','muted'));
         dialog.append(button('Keep this device’s session',()=>run(()=>onConflict('local'))),button('Keep cloud session',()=>run(()=>onConflict('cloud'))));
       }else if(onRetry)dialog.append(button('Sync and refresh progress',()=>run(onRetry),'link'));
     }
