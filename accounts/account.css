@@ -20,3 +20,5 @@
 .mf-danger{background:#b5263d;color:white;border:0;padding:10px 14px;border-radius:8px;margin-inline-start:8px}
 @media(max-width:1050px){.mf-account-button span{display:none}.mf-account-button{padding:7px}}
 @media(max-width:620px){.mf-guest-inner{flex-wrap:wrap;gap:5px}.mf-guest-inner>div{flex-basis:100%}.mf-guest-inner .outline{padding:5px 8px}.mf-account-dialog{padding:18px}}
+.mf-auth-privacy{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;display:grid;gap:8px;color:var(--muted);font-size:.88rem}
+.mf-sync-notice{margin:8px auto;padding:10px 18px;width:min(100% - 32px,1140px);border:1px solid var(--line);background:var(--wash);color:var(--ink);border-radius:8px;font-size:.9rem}.mf-sync-notice[hidden]{display:none}

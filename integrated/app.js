@@ -82,6 +82,7 @@ const caseQuestions=Q.filter(q=>caseOf.has(q.id));
 
 let user={saved:[],results:{},night:false,s:null},lost=false;
 try{Object.assign(user,JSON.parse(window.MedfolioStorage.getItem(key)||'{}'))}catch{lost=true}
+window.MedfolioCleanBankSession(user,key,by);
 const init=()=>({scope:'All',type:'Both',p:[],cases:[],r:[],state:'All questions',search:''});
 let f=init(),limit='10',random=true,route,page=0,origin='study';
 const b=(action,label,cls='outline',extra='')=>'<button type="button" data-do="'+esc(action)+'" class="'+cls+'" '+extra+'>'+label+'</button>';
@@ -194,7 +195,7 @@ function stats(){
  <div class="numbers">${[['Answered',num(done.length)],['Remaining',num(Q.length-done.length)],['Accuracy',graded.length?Math.round(100*correct/graded.length)+'%':'—']].map(([a,b])=>`<div class="split"><span>${a}</span><b>${b}</b></div>`).join('')}</div></div>`
 }
 const shortcut=(i,c,l,n,a)=>b(a,`<span class="ico ${c}">${ic(i)}</span>${l}<b>${num(n)}</b>${ic('right')}`,'shortcut');
-const localNote=()=>`<div class="localnote">${ic('device')}${lost?'Storage unavailable on this device':'Progress saved in this browser'}</div>`;
+const localNote=()=>`<div class="localnote">${ic('device')}${lost?'Storage unavailable on this device':(window.MedfolioAccountMode?'Account progress · open Account for sync status':'Progress saved in this browser')}</div>`;
 function artwork(){return `<svg class="imart" aria-hidden="true" viewBox="0 0 440 206" xmlns="http://www.w3.org/2000/svg">
 <defs><linearGradient id="clip" x1=".1" y1="0" x2=".8" y2="1"><stop stop-color="#9a84e4"/><stop offset="1" stop-color="#544197"/></linearGradient><linearGradient id="silver"><stop stop-color="#eeeaff"/><stop offset=".47" stop-color="#afa5d8"/><stop offset="1" stop-color="#7e70b5"/></linearGradient><filter id="sh"><feDropShadow dx="2" dy="6" stdDeviation="5" flood-color="#503b92" flood-opacity=".22"/></filter></defs>
 <g stroke="#9385cc" opacity=".45" stroke-width="1"><ellipse cx="230" cy="110" rx="167" ry="70" transform="rotate(-14 230 110)"/><ellipse cx="220" cy="100" rx="185" ry="86" transform="rotate(14 220 100)" stroke-dasharray="4 5"/></g>
@@ -249,7 +250,7 @@ function list(){
 }
 function bank(){
  const count=[f.scope!=='All',f.type!=='Both',f.p.length,f.r.length,f.state!=='All questions'].filter(Boolean).length;
- main.innerHTML=`<div class="sectionhead"><div><h1>${route==='saved'?'Saved items':'Question bank'}</h1><p>${route==='saved'?'Questions saved on this device.':f.all?'All papers, including standalone questions.':'Browse six main cases. Full papers also include standalone questions.'}</p></div>
+ main.innerHTML=`<div class="sectionhead"><div><h1>${route==='saved'?'Saved items':'Question bank'}</h1><p>${route==='saved'?'Your saved questions.':f.all?'All papers, including standalone questions.':'Browse six main cases. Full papers also include standalone questions.'}</p></div>
  ${b('all',ic('play')+'Practice selection','primary','id="selection"')}</div>
  <section class="card filterbox"><div class="controls"><label class="search">${ic('search')}<input type="search" id="search" aria-label="Search questions" placeholder="Search questions" value="${esc(f.search)}"></label>
  ${picker('cases')}${b('expand',ic('filter')+'Filters'+(count?' ('+count+')':''),'outline showfilters','aria-expanded="'+expanded+'" aria-controls="filterrow"')}</div>
@@ -354,7 +355,7 @@ function advance(i){
 function launch(a,at=0){
  if(!a.length)return;
  if(user.s&&!user.s.finished&&Object.keys(user.s.data).some(id=>{const z=user.s.data[id];return z.done||z.reveal||z.text||z.pick!=null})&&!confirm('Start a new session? Your marked scores and bookmarks will stay. This replaces the current session and its draft answers.'))return;
- origin=route;user.s={ids:a.map(q=>q.id),at,data:{},finished:false};write();go('session')
+ origin=route;user.s={sessionId:crypto.randomUUID(),ids:a.map(q=>q.id),at,data:{},finished:false};write();go('session')
 }
 let progressKey='cases',onlyActive=false;
 function dashboard(){
@@ -367,7 +368,7 @@ function dashboard(){
   if(onlyActive&&(!marked.length||marked.length===a.length))continue;
   rows+='<div class="lecturestat"><hr><div class="split"><b>'+esc(optionName(progressKey,i))+'</b><small>'+marked.length+' / '+a.length+'</small></div><div class="slim"><i style="width:'+100*marked.length/a.length+'%"></i></div><div class="split"><small>'+(scored.length?sum(scored.map(q=>user.results[q.id].score))+' / '+sum(scored.map(max))+' marks':'No score yet')+'</small>'+b(({cases:'browseCase',p:'paper',r:'lec'})[progressKey]+':'+i,'Questions','link')+'</div></div>'
  }
- main.innerHTML=`<div class="sectionhead"><div><h1>Your progress</h1><p>Your latest results on this device</p></div>${b('focus:Needs work','Review mistakes','outline')}</div>
+ main.innerHTML=`<div class="sectionhead"><div><h1>Your progress</h1><p>Your latest study results</p></div>${b('focus:Needs work','Review mistakes','outline')}</div>
  <div class="grid dashboard"><div class="card"><div class="split improgress"><div class="tabs progressTabs">${groupKeys.map(k=>b('group:'+k,names[k],progressKey===k?'selected':'','aria-pressed="'+(progressKey===k)+'"')).join('')}</div>${b('underway',onlyActive?'Show all':'In progress only','link','aria-pressed="'+onlyActive+'"')}</div>${rows||'<p class="tiny">Nothing in progress.</p>'}</div>
  <aside class="side"><div class="card"><h2>Written questions</h2>${stats()}<hr>${b('focus:Unseen','Practice unanswered','link')}</div><div class="card stack"><h2>Marks</h2><b>${sum(done.map(q=>user.results[q.id].score))} / ${sum(done.map(max))} marks</b><p class="muted">Marks include partial credit for short answers. Accuracy counts fully correct answers. Review-only questions are excluded from both.</p></div></aside></div>`
 }

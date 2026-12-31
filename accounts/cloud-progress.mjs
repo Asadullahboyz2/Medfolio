@@ -1,0 +1,137 @@
+import {SDK_ROOT} from './firebase-config.mjs';
+import {accountKey,clearAccountSession} from './storage.mjs';
+import {PROGRESS_KEYS,normalize,mergeProgress,mergeImport,importPayload,fingerprint,ProgressConflict} from './progress-model.mjs';
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const timeout=(p,ms)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Cloud connection timed out')),ms);p.then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)})});
+export async function connectProgress(connection) {
+ const sdk=await import(SDK_ROOT+'firebase-firestore.js');
+ const db=sdk.getFirestore(connection.app); // memory cache only; never enable persistent Firestore disk cache
+ return {sdk,db};
+}
+export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,statusChange=()=>{}}){
+ const view=new Map(),pending=new Map();
+ const pendingKey=accountKey(uid,'pending');
+ let status='Loading account progress…',timer=null,inFlight=null,closed=false,conflict=null,choice=null;
+ const tell=x=>{status=x;statusChange(x)};
+ function ensure(){if(closed||getCurrentUid()!==uid)throw Error('Account changed; progress is not accessible')}
+ function readCache(key){try{const s=sessionStorage.getItem(accountKey(uid,key));return s?normalize(key,s):null}catch{return null}}
+ function retain(){
+  try{
+   sessionStorage.setItem(pendingKey,JSON.stringify([...pending]));
+   for(const [k,v] of view)sessionStorage.setItem(accountKey(uid,k),JSON.stringify(v));
+  }catch{tell('Browser storage is unavailable. Keep this tab open until progress is synced.')}
+ }
+ try{
+  for(const [key,p] of JSON.parse(sessionStorage.getItem(pendingKey)||'[]')){
+   if(PROGRESS_KEYS.includes(key)&&p?.local)pending.set(key,{base:normalize(key,p.base||{}),local:normalize(key,p.local)});
+  }
+ }catch{}
+ for(const key of PROGRESS_KEYS){const cached=readCache(key);if(cached)view.set(key,cached)}
+ async function load(){
+  ensure();
+  try{
+   const items=await timeout(remote.load(),5500);ensure();
+   for(const key of PROGRESS_KEYS){
+    if(pending.has(key)){view.set(key,pending.get(key).local);continue}
+    if(items.has(key))view.set(key,normalize(key,items.get(key)));
+    // Account-session data from an unverified account may be carried forward
+    // only when no cloud record exists. Guest keys are never read here.
+    else if(view.has(key))pending.set(key,{base:normalize(key,{}),local:view.get(key)});
+   }
+   tell(pending.size?'Saving progress…':'Progress synced');
+  }catch(e){tell('Cloud unavailable — showing cached progress only. Reconnect and retry.')}
+  retain();if(pending.size)schedule();
+ }
+ function schedule(){if(closed||conflict)return;clearTimeout(timer);timer=setTimeout(()=>{flush().catch(()=>{})},650)}
+ async function flush(){
+  ensure();if(inFlight)return inFlight;
+  if(conflict&&!choice)throw new ProgressConflict(conflict);
+  clearTimeout(timer);
+  inFlight=(async()=>{
+   try{
+    for(const [key,p] of [...pending]){
+     ensure();tell('Saving progress…');
+     const selection=choice;choice=null;
+     const saved=await remote.save(key,p.base,p.local,selection);
+     ensure();const newest=pending.get(key);
+     if(newest===p){pending.delete(key);if(selection==='cloud')view.set(key,saved)}
+     else if(newest){pending.set(key,{base:p.local,local:newest.local})}
+     conflict=null;retain();
+    }
+    tell(pending.size?'Progress queued':'Progress synced');
+    if(pending.size)schedule();
+   }catch(e){
+    if(e instanceof ProgressConflict){conflict=e.field;tell('Another device changed this session. Open Account to resolve the conflict.')}
+    else tell('Progress not yet synced — reconnect and retry.');retain();throw e;
+   }finally{inFlight=null}
+  })();
+  return inFlight;
+ }
+ async function flushAll(){
+  clearTimeout(timer);
+  while(pending.size){await flush();if(conflict)throw new ProgressConflict(conflict)}
+ }
+ async function resolve(selection){
+  if(!['local','cloud'].includes(selection)||!conflict)return;
+  choice=selection;conflict=null;await flushAll();
+ }
+ function setItem(key,raw){
+  ensure();const next=normalize(key,raw),prior=view.get(key)||normalize(key,{});
+  if(equal(prior,next))return;
+  view.set(key,next);const old=pending.get(key);
+  pending.set(key,{base:old?.base||prior,local:next});retain();tell(conflict?'Session conflict — resolve from Account':'Changes waiting to sync');schedule();
+ }
+ function getItem(key){ensure();if(!PROGRESS_KEYS.includes(key))throw Error('Unknown course');return view.has(key)?JSON.stringify(view.get(key)):null}
+ async function migrate(payload){
+  ensure();await flushAll();
+  const data=importPayload(payload);const id=await fingerprint(data);
+  const result=await remote.import(data,id);ensure();
+  // Source remains intact. Reload only after committed transaction.
+  return result;
+ }
+ async function deleteAll(){
+  ensure();await flushAll();await remote.deleteAll();ensure();
+  view.clear();pending.clear();retain();tell('Cloud progress deleted');
+ }
+ function close(){closed=true;clearTimeout(timer);view.clear();pending.clear();try{clearAccountSession(sessionStorage,uid)}catch{}}
+ return {load,getItem,setItem,close,flushAll,resolve,migrate,deleteAll,
+  status:()=>status,hasPending:()=>pending.size>0,hasConflict:()=>!!conflict,retry:()=>pending.size?flushAll():load()};
+}
+export function firestoreRemote({sdk,db},uid,stillOwner) {
+ const progress=sdk.collection(db,'users',uid,'progress'),imports=sdk.collection(db,'users',uid,'imports');
+ const check=()=>{if(!stillOwner())throw Error('Account changed')};
+ const ref=k=>sdk.doc(progress,k);
+ const decode=(key,snapshot)=>snapshot.exists()?normalize(key,snapshot.data().data):normalize(key,{});
+ function write(tx,key,snapshot,state){tx.set(ref(key),{v:1,data:JSON.stringify(normalize(key,state)),revision:snapshot.exists()?snapshot.data().revision+1:1,updatedAt:sdk.serverTimestamp()})}
+ return {
+  async load(){
+   check();const s=await sdk.getDocsFromServer(progress);check();
+   return new Map(s.docs.filter(d=>PROGRESS_KEYS.includes(d.id)).map(d=>[d.id,d.data().data]));
+  },
+  async save(key,base,local,choice){
+   check();return sdk.runTransaction(db,async tx=>{
+    check();const s=await tx.get(ref(key));check();
+    const merged=mergeProgress(base,local,decode(key,s),choice);write(tx,key,s,merged);return merged;
+   });
+  },
+  async import(data,id){
+   check();return sdk.runTransaction(db,async tx=>{
+    check();const marker=sdk.doc(imports,id),seen=await tx.get(marker);
+    if(seen.exists())return {duplicate:true,conflicts:[]};
+    const keys=Object.keys(data),snapshots=await Promise.all(keys.map(k=>tx.get(ref(k))));check();
+    const conflicts=[];
+    keys.forEach((key,i)=>{
+     const s=snapshots[i],result=s.exists()?mergeImport(decode(key,s),data[key]):{state:data[key],conflicts:[]};
+     result.conflicts.forEach(f=>conflicts.push(key+' / '+f));write(tx,key,s,result.state);
+    });
+    tx.set(marker,{v:1,createdAt:sdk.serverTimestamp()});return {duplicate:false,conflicts};
+   })
+  },
+  async deleteAll(){
+   check();
+   const markers=await sdk.getDocsFromServer(imports);check();
+   const refs=[...PROGRESS_KEYS.map(ref),...markers.docs.map(d=>d.ref)];
+   for(let i=0;i<refs.length;i+=400){const batch=sdk.writeBatch(db);refs.slice(i,i+400).forEach(r=>batch.delete(r));await batch.commit();check()}
+  }
+ };
+}

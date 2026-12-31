@@ -1,4 +1,5 @@
 import {passwordChecks,validPassword,authMessage} from './auth-policy.mjs';
+import {analyticsEnabled,setAnalyticsPreference} from './analytics.mjs';
 const q = (root,sel) => root.querySelector(sel);
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node};
 const button=(text,action,cls='outline')=>{let b=el('button',text,cls);b.type='button';b.addEventListener('click',action);return b};
@@ -9,7 +10,7 @@ const field=(label,type,autocomplete,required=true)=>{
   if(type==='password')input.maxLength=4096;
   wrap.append(input);return {wrap,input};
 };
-export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{},onDelete=async()=>{},getSyncStatus=()=>null,onMigration=null}) {
+export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{},onDelete=async()=>{},getSyncStatus=()=>null,onMigration=null,onRetry=null,hasConflict=()=>false,onConflict=null}) {
   const quick=q(document,'.quick');if(!quick)return null;
   const btn=el('button',null,'mf-account-button');btn.type='button';
   const symbol=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -29,6 +30,13 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
     try{await action()}catch(e){message(authMessage(e),true)}finally{busy=false;controls.forEach(b=>b.disabled=false)}};
   const persistence=trusted=>sdk.setPersistence(auth,trusted?sdk.browserLocalPersistence:sdk.browserSessionPersistence);
   const open=(which='login')=>{mode=which;render();if(!dialog.open)dialog.showModal()};
+  function privacy(){
+    const row=el('div',null,'mf-auth-privacy');const label=el('label',null,'mf-trust');const c=el('input');c.type='checkbox';c.checked=analyticsEnabled();
+    label.append(c,el('span','Allow optional website usage analytics'));
+    c.addEventListener('change',()=>{setAnalyticsPreference(connection,c.checked).catch(()=>message('Analytics preference saved; analytics is unavailable right now.'))});
+    const a=el('a','Privacy and study data','link');a.href='privacy.html';a.target='_blank';a.rel='noopener noreferrer';
+    row.append(label,a);dialog.append(row);
+  }
   function render() {
     if(!connection){heading('Account service unavailable');dialog.append(el('p','You can still study as a guest. Reconnect and refresh to sign in.','muted'));return}
     if(user){profile();return}
@@ -80,7 +88,7 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
     const links=el('div',null,'mf-auth-links');
     if(mode==='login'){links.append(button('Forgot password?',()=>open('reset'),'link'),button('Create an account',()=>open('signup'),'link'))}
     else links.append(button('Back to sign in',()=>open('login'),'link'));
-    links.append(button('Continue as guest',()=>dialog.close(),'link'));dialog.append(links);
+    links.append(button('Continue as guest',()=>dialog.close(),'link'));dialog.append(links);privacy();
   }
   function profile(){
     heading('Your account');
@@ -92,7 +100,11 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
         button('I have verified my email',()=>run(async()=>{await sdk.reload(user);await sdk.getIdToken(user,true);if(user.emailVerified){location.reload()}else message('Email is not verified yet. Check your inbox.',true)})));
     }else{
       dialog.append(el('p',getSyncStatus()||'Account connected. This development build does not yet synchronise progress.','muted'));
-      if(onMigration)dialog.append(button('Migrate existing progress',()=>onMigration(user)));
+      if(onMigration)dialog.append(button('Migrate existing progress',()=>{dialog.close();onMigration(user)}));
+      if(hasConflict()&&onConflict){
+        dialog.append(el('p','Two devices changed the same unfinished session. Choose which session to retain. Other merged records are preserved.','muted'));
+        dialog.append(button('Keep this device’s session',()=>run(()=>onConflict('local'))),button('Keep cloud session',()=>run(()=>onConflict('cloud'))));
+      }else if(onRetry)dialog.append(button('Sync and refresh progress',()=>run(onRetry),'link'));
     }
     const name=field('Display name','text','name');name.input.value=user.displayName||'';name.input.maxLength=80;
     const form=el('form',null,'mf-account-form');const save=el('button','Save name','outline');save.type='submit';form.append(name.wrap,save);
@@ -100,7 +112,7 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
     if(user.providerData.some(p=>p.providerId==='password'))dialog.append(button('Send password reset email',()=>run(async()=>{await sdk.sendPasswordResetEmail(auth,user.email);message('Check your email for a password reset link.')}),'link'));
 
     dialog.append(button('Sign out',()=>run(async()=>{await onBeforeSignOut(user);await sdk.signOut(auth)}),'outline mf-signout'));
-    dialog.append(button('Delete account',()=>{heading('Delete your account?');dialog.append(el('p','This permanently deletes your Medfolio account and its cloud study progress. Guest progress is separate.','muted'),button('Cancel',profile),button('Delete my account',()=>run(async()=>{await onDelete(user);await sdk.deleteUser(user)}),'mf-danger'))},'link mf-danger-link'));
+    dialog.append(button('Delete account',()=>{heading('Delete your account?');dialog.append(el('p','This permanently deletes your Medfolio account and its cloud study progress. Guest progress is separate.','muted'),button('Cancel',profile),button('Delete my account',()=>run(async()=>{await onDelete(user);await sdk.deleteUser(user)}),'mf-danger'))},'link mf-danger-link'));privacy();
   }
   btn.addEventListener('click',()=>open());dialog.addEventListener('close',()=>{dialog.replaceChildren();activeMessage=null});
   if(!initialUser){

@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function verified(uid) {
+      return owner(uid) && request.auth.token.email_verified == true;
+    }
+    function validProgressKey(k) {
+      return k in [
+        'mf:medi4303:v1', 'mf:medi4303:spot:v1', 'mf:medi4304:v1',
+        'mf:medi4305:v1', 'mf:medi4301:v1',
+        'mf:medi4304:mock-v1:0', 'mf:medi4304:mock-v1:1', 'mf:medi4304:mock-v1:2'
+      ];
+    }
+    function validProgress() {
+      return request.resource.data.keys().hasOnly(['v','data','revision','updatedAt'])
+        && request.resource.data.keys().hasAll(['v','data','revision','updatedAt'])
+        && request.resource.data.v == 1
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 600000
+        && request.resource.data.revision is int
+        && request.resource.data.revision > 0
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /users/{uid}/progress/{key} {
+      allow get: if verified(uid) && validProgressKey(key);
+      allow list: if verified(uid);
+      allow create: if verified(uid) && validProgressKey(key) && validProgress()
+        && request.resource.data.revision == 1;
+      allow update: if verified(uid) && validProgressKey(key) && validProgress()
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow delete: if owner(uid) && validProgressKey(key);
+    }
+    match /users/{uid}/imports/{id} {
+      allow read: if verified(uid);
+      allow create: if verified(uid) && id.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['v','createdAt'])
+        && request.resource.data.keys().hasAll(['v','createdAt'])
+        && request.resource.data.v == 1
+        && request.resource.data.createdAt == request.time;
+      allow delete: if owner(uid);
+      allow update: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

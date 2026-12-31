@@ -267,7 +267,7 @@ function stats(){
 }
 const shortcut=(i,c,l,n,a)=>btn(`<span class="ico ${c}">${ic(i)}</span>${l}<b>${num(n)}</b>${ic('right')}`,a,'shortcut');
 const heading=(i,label)=>`<h2 class="section-title">${ic(i)}${label}</h2>`;
-const localNote=()=>`<div class="localnote">${ic('device')}${unavailable?'Storage unavailable on this device':'Progress saved in this browser'}</div>`;
+const localNote=()=>`<div class="localnote">${ic('device')}${unavailable?'Storage unavailable on this device':(window.MedfolioAccountMode?'Account progress · open Account for sync status':'Progress saved in this browser')}</div>`;
 function about(){return `<details class="card sourceinfo" style="margin-top:22px"><summary>About the Clinical Nutrition questions</summary>
 <p>These 18 sets include ICA and Final papers, student recalls, practice sets and textbook exercises. The year comes from the filename. Some files also mention a different cohort year. Questions with missing or restarted numbering use their position in the file. Letters distinguish parts of the same question.</p>
 <p>Every question has four choices. Adapted choices means the options were added, shortened, replaced or reordered for practice. Answer letters may differ from the original paper. Options completed means we supplied missing choices. Reconstructed marks a fragment or short-answer prompt converted for practice. Restored marks a change from the earlier bank. Transcribed questions include corrections to technical terms. Where available, open Earlier wording after answering to compare versions.</p><p>Open Original paper to compare a question with the source. A paper key is the answer marked in a supplied set. Suggested answers are for revision. When a marking is unclear or conflicts with the course, review the note after answering. Ungraded items do not affect your score and are excluded from timed sessions.</p>
@@ -425,7 +425,7 @@ let progressGroup='lecture';
 function progress(){
  const bySubject=progressGroup==='subject';
  const groups=bySubject?subjectNames():sortedLectures();
- main.innerHTML='<div class="sectionhead"><div><h1>Your progress</h1><p>Your latest results on this device</p></div>'+btn('Review mistakes','filter:missed','outline')+'</div><div class="grid dashboard"><div class="stack"><div class="card"><div class="split"><div class="tabs progressTabs">'+btn('By lecture','group:lecture',!bySubject?'selected':'','aria-pressed="'+!bySubject+'"')+btn('By topic','group:subject',bySubject?'selected':'','aria-pressed="'+bySubject+'"')+'</div><button class="link" data-a="progressfilter" aria-pressed="false">In progress only</button></div><p class="tiny nolectures" hidden>Nothing in progress. Start a session to track your results here.</p>'+groups.map(i=>{
+ main.innerHTML='<div class="sectionhead"><div><h1>Your progress</h1><p>Your latest study results</p></div>'+btn('Review mistakes','filter:missed','outline')+'</div><div class="grid dashboard"><div class="stack"><div class="card"><div class="split"><div class="tabs progressTabs">'+btn('By lecture','group:lecture',!bySubject?'selected':'','aria-pressed="'+!bySubject+'"')+btn('By topic','group:subject',bySubject?'selected':'','aria-pressed="'+bySubject+'"')+'</div><button class="link" data-a="progressfilter" aria-pressed="false">In progress only</button></div><p class="tiny nolectures" hidden>Nothing in progress. Start a session to track your results here.</p>'+groups.map(i=>{
  const list=Q.filter(q=>bySubject?q.subject===i:courseIds(q).includes(i)),answered=list.filter(q=>user.results[q.id]),right=answered.filter(q=>user.results[q.id].ok).length,total=answered.filter(q=>user.results[q.id].ok!==null).length;
  if(!list.length)return '';
  return '<div class="lecturestat'+(answered.length&&answered.length<list.length?' underway':'')+'"><hr><div class="split"><b>'+esc(bySubject?i:D[i].name)+'</b><small>'+answered.length+' / '+list.length+'</small></div><div class="slim"><i style="width:'+answered.length/list.length*100+'%"></i></div><div class="split"><small>'+(total?Math.round(100*right/total)+'% accuracy':'No score yet')+'</small>'+btn('Questions',(bySubject?'bySubject:':'topic:')+i,'link')+'</div></div>'
@@ -440,7 +440,7 @@ function start(list,mode='Practice',shuffle=false,size='All'){
  if(!list.length)return;
  const ids=list.map(q=>q.id);
  if(shuffle)for(let i=ids.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}
- pending={ids:ids.slice(0,size==='All'?ids.length:+size),pos:0,mode,picks:{},marked:{},duration:mode==='Timed'?cfg.minutes*60000:0};
+ pending={sessionId:crypto.randomUUID(),ids:ids.slice(0,size==='All'?ids.length:+size),pos:0,mode,picks:{},marked:{},duration:mode==='Timed'?cfg.minutes*60000:0};
  if(user.session)confirmAction('Start a new session?','This replaces the session in progress. Answers you already checked are saved.','replace','Start new session');
  else replace()
 }
@@ -529,7 +529,7 @@ function renderQuiz(){
  const row=s.mock?mockItems[id]:by[id];const state=!(id in s.picks)?'':(s.complete||s.marked[id])&&row.ans>=0?(isCorrect(row,s.picks[id])?'good':'bad'):'done';
  return btn(i+1,'jump:'+i,(i===s.pos?'here ':'')+state+(s.flags?.[id]?' flagged':''),questionAttrs(i,state,i===s.pos))
  }).join('')+'</div>'+(!s.complete?btn(timed?'Submit exam':'Finish session','finish','outline wide finish'):'')+'</div>')+
- (timed?'<div class="card muted">Answers and sources unlock after you submit.'+(s.end?' The clock continues if you leave this page.':' Your answers are saved on this device.')+'</div>':sources)+'</aside></div>';
+ (timed?'<div class="card muted">Answers and sources unlock after you submit.'+(s.end?' The clock continues if you leave this page.':' Your answers are saved with your study progress.')+'</div>':sources)+'</aside></div>';
  const here=main.querySelector('.here');if(here)here.parentNode.scrollTop=Math.max(0,here.offsetTop-here.parentNode.firstElementChild.offsetTop-105);
  if(timed&&s.end){timer=setInterval(clock,1000);clock()}
 }
@@ -667,12 +667,12 @@ function mockHome(){
  '<div class="mockgrid">'+cards+'</div><section class="card stack mockscope">'+heading('book','Exam coverage')+
  '<p>Each mock includes proteins. The ICA portion covers L2–L6, T2 and T3. Overlapping topics count once, according to the main source for each question.</p>'+
  '<p>Lecture 1, alcohol and the vitamin A material in the lecture and tutorial are excluded.</p>'+
- '<p>Every correct answer earns 1.2 marks. Incorrect and unanswered questions earn zero. Each mock saves separately on this device.</p></section>';
+ '<p>Every correct answer earns 1.2 marks. Incorrect and unanswered questions earn zero. Each mock saves separately with your study progress.</p></section>';
  $('mockTime').onchange=e=>{user.mockMinutes=+e.target.value;save()}
 }
 function newMock(n){
  const ids=mockBank[n-1].map(q=>q.id),duration=(user.mockMinutes||0)*60000;
- attempts()[n]={mock:n,ids,pos:0,mode:'Mock '+n,picks:{},marked:{},flags:{},duration,end:duration?Date.now()+duration:0};
+ attempts()[n]={sessionId:crypto.randomUUID(),mock:n,ids,pos:0,mode:'Mock '+n,picks:{},marked:{},flags:{},duration,end:duration?Date.now()+duration:0};
  save()
 }
 function mockRoute(n,review){
@@ -754,6 +754,7 @@ function updateKeys(){
 }
 fetch('nutrition/data.json?v=nutrition6').then(r=>r.json()).then(data=>{
  [D,Q]=data;by=Object.fromEntries(Q.map(q=>[q.id,q]));
+ window.MedfolioCleanBankSession(user,key,by);
  addPastPaperMock();
  updateKeys();
  if(!user.nutritionWording5){

@@ -29,7 +29,7 @@ function spotProgress(){
  ${previous?`<div class="tiny spfoot">You previously self-marked ${previous} ${previous===1?'station':'stations'}. Answer ${previous===1?'it':'them'} as MCQs to include ${previous===1?'it':'them'} in this score.</div>${route==='spotter'?sb('Practise these stations','previousReview','link spfoot'):''}`:''}
  ${route==='spotter'&&inScope.some(priorWording)?'<div class="tiny spfoot">Some attempts used earlier wording. Their scores are kept until you retry.</div>'+sb('Retry revised questions · '+inScope.filter(priorWording).length,'priorWording','link spfoot'):''}
  <hr>${route==='spotter'?sb('Review again · '+inScope.filter(spReview).length,'review','link',inScope.some(spReview)?'':'disabled'):btn('Open Spotter','spotter','link')}
- <p class="tiny spfoot">Station results are saved separately in this browser.</p></section>`
+ <p class="tiny spfoot">Station results are saved separately with your study progress.</p></section>`
 }
 const sourceType={image:'Same image',conflict:'Same image · different context',topic:'Topic',comparison:'Comparison',background:'Background only'};
 const samePicture=t=>t==='image'||t==='conflict';
@@ -243,7 +243,7 @@ function spOpen(xs,id){
 }
 function spEnd(){
  const xs=spot.set.map(id=>indexSpot[id]),done=xs.filter(spDone),scored=xs.filter(spScored),miss=scored.filter(spReview);
- main.innerHTML=`<section class="card stack"><h1>Spotter review</h1><p>Latest results for these ${xs.length} stations on this device</p>
+ main.innerHTML=`<section class="card stack"><h1>Spotter review</h1><p>Latest results for these ${xs.length} stations</p>
  <h2>${done.length} completed · ${miss.length} to review</h2>
  <div>${scored.length?scored.length-miss.length+' / '+scored.length+' MCQs correct · ':''}${done.length-scored.length?done.length-scored.length+' ungraded reviewed · ':''}${xs.length-done.length} unanswered</div>
  <div class="row">${miss.length?sb('Review again','miss','primary'):''}${xs.length>done.length?sb('Practise unanswered','left','outline'):''}${sb(ic('list')+'Answer key','setKeys','outline')}${btn('All Spotters','spotter','outline')}</div></section>`;

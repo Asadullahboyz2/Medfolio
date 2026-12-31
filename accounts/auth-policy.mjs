@@ -17,6 +17,8 @@ export function authMessage(error) {
     case 'auth/cancelled-popup-request': return 'Google sign-in was cancelled.';
     case 'auth/network-request-failed': return 'Connection unavailable. Try again when you are online.';
     case 'auth/too-many-requests': return 'Too many attempts. Please wait before trying again.';
+    case 'medfolio/unsynced': return 'Sign out cancelled. Your unsynced progress is still here.';
+    case 'medfolio/cloud-unavailable': return 'Connect to the cloud before deleting your account.';
     case 'auth/requires-recent-login': return 'For your security, sign out and sign in again before making this change.';
     case 'auth/invalid-email': return 'Enter a valid email address.';
     default: return 'This action could not be completed. Please try again.';

@@ -1,10 +1,24 @@
-# Medfolio accounts — development branch
-This is the authentication foundation. Do not merge to main without owner approval.
-- Firebase Auth via the pinned modular browser SDK, session persistence by default.
-- Password policy: minimum 10 characters, uppercase, lowercase and special.
-- Guests' legacy storage remains untouched; signed-in progress is isolated to the current UID and browser session until cloud synchronisation is implemented.
-- Email verification is required for planned cloud sync and migration. No administrative credentials are included.
-- Account changes reload the course only after pending account operations complete.
-- Optional analytics, linking additional password providers, cloud rules, App Check and account-data deletion are integration-stage work. Do not publicly deploy this intermediate branch.
-
-Checks: `node --test tests/auth.test.mjs`. Browser integration: install Playwright and Chromium and run `python tests/browser-auth.py` (mock Firebase; no real accounts). Real Firebase auth, OAuth, verification link and account linking require owner-approved live smoke testing on a test deployment.
+# Medfolio account and migration candidate — do not deploy to main before approval
+## Branch policy
+Authentication is developed and tested independently; progress/migration builds on that commit. The owner must approve the consolidated integration branch before merging to main. Keep feature branches. No live legacy changes without approval.
+## Firebase console handoff
+- Project: Medfolio (`medfolio-67c97`), email/password and Google providers enabled.
+- Password policy: Require 10+ characters, uppercase, lowercase and special. Email enumeration protection ON.
+- Authorized domain: `asadullahboyz2.github.io`. For local owner testing only, temporarily authorize `localhost` and remove afterward. Do not change GitHub Pages production branch.
+- Under Firestore Database > Rules, review and paste the exact root `firestore.rules` file, run Rules Playground checks, and Publish only after validating. Deny by default; email-verified UID owner only; progress document schema/revision and import-marker restrictions. No test mode.
+- App Check: create a **score-based Web reCAPTCHA Enterprise** site key in the Google Cloud project, restricted to production hostname `asadullahboyz2.github.io`. Register Medfolio Web in Firebase App Check with that provider and share only the public site key. Do not enforce yet. Add key to `accounts/firebase-config.mjs`; observe valid request metrics during live testing before enabling enforcement.
+- Analytics is opt-in from account settings. It is not needed for auth or progress and receives no account identity or quiz payloads. Owner should review `privacy.html` and add an appropriate contact address before rollout.
+## Tests and release gates
+- Run `node --test tests/auth.test.mjs tests/progress.test.mjs` (no dependencies).
+- Mock-browser tests: install Python Playwright and its Chromium browser; run `python tests/browser-auth.py`. The agent environment did not have a functioning Chromium binary, so these are not yet passed.
+- For rules tests, install `firebase`, `firebase-tools`, and `@firebase/rules-unit-testing` in a disposable local test directory (not deployed); from repo root run `npx firebase emulators:exec --project demo-medfolio --only firestore "node tests/firestore-emulator.mjs"`. Only use the demo project; never run this against production. Rules emulator is unavailable in the agent environment; console and emulator tests still required.
+- Test real email signup, verification link, reset, Google sign-in, same-email provider behavior, logout on public devices and account deletion with Firebase. Use test accounts, no student data. Test across mobile and desktop. Confirm Firestore rules and App Check before student rollout.
+- No persistent Firestore offline disk cache; current signed-in tab uses session storage for pending changes. Guests' original GitHub data are not automatically imported. A user should stay on the tab until sync confirms; closing an offline shared-device session may lose unsynced changes.
+- Concurrent study data merges transactionally. If distinct active sessions conflict, the user chooses which to retain; same-question simultaneous result changes use last committed changed record. Remote changes appear on reload/sync refresh or when opening another device, not instantly mid-quiz.
+- This version supports direct legacy transfer with a JSON backup fallback. No passwords, email addresses or authentication tokens are transferred. Old/unknown IDs are not resumed blindly; an older answer-key revision conflicting with existing newer scores is retained at source until the old course is refreshed and retried.
+- Email/password and Google are enabled; optional adding a password to an existing Google account remains deferred until the live provider-link flow has been verified. No admin dashboard, academic year/cohort or GitHub guest migration in scope.
+## Legacy site preparation
+Read-only source audit: ChatGPT Medfolio source commit `0f57efdd8936dd9473e04488f69f65c0321a2d69`. All 8 storage keys checked. Alimentary 1118, Uro 866 and Nutrition 787 question IDs matched exactly; options/answer keys matched. Spotter, Uro mock, and Integrated bank file contents matched. The source checkout was not modified or pushed.
+When owner approves testing the legacy handoff, copy the three files in `migration-bridge/` to the old site's `dist/` root without changing its original files or URL. Publisher must verify that old study data remains accessible and backup/download works. Popup migration requires the exact old origin, the requesting window, an expiring one-time nonce and user consent at both ends. If popup opener isolation prevents the handshake, use the download/import fallback. The old-site bridge is prepared but NOT deployed.
+## Review
+For local testing, checkout `integration/accounts-v1`, start `python -m http.server 8000` in the repository root; open `http://localhost:8000/`. Test with sample accounts/guest data and the locally staged original-site bridge, not real students. Remove temporary authorized domains after testing.

@@ -261,7 +261,7 @@ function stats(){
 }
 const shortcut=(i,c,l,n,a)=>btn(`<span class="ico ${c}">${ic(i)}</span>${l}<b>${num(n)}</b>${ic('right')}`,a,'shortcut');
 const heading=(i,label)=>`<h2 class="section-title">${ic(i)}${label}</h2>`;
-const localNote=()=>`<div class="localnote">${ic('device')}${unavailable?'Storage unavailable on this device':'Progress saved in this browser'}</div>`;
+const localNote=()=>`<div class="localnote">${ic('device')}${unavailable?'Storage unavailable on this device':(window.MedfolioAccountMode?'Account progress · open Account for sync status':'Progress saved in this browser')}</div>`;
 function about(){return '<details class="card" style="margin-top:22px"><summary>About this question bank and its sources</summary><p>The bank includes student recalls, practice sets and repeated questions. Source wording may include transcription and spelling corrections. Reconstructed items have rewritten stems or choices. Use Original paper to compare the supplied page. The 2020 screenshot numbers follow import order. The answer selected in a screenshot may be incorrect.</p><p>Paper key means the supplied file included an answer. Suggested answers are study aids. Neither is an official marking scheme. Check source items are ungraded and excluded from timed sessions. Scores use the displayed answers. Repeated questions include reworded versions that test the same point. Each reference opens that occurrence, including repeats within a paper. The question number follows the supplied paper where available. For sets that restart numbering, use the page number too.</p><p>Course pages address the question topic. Background only means the page covers part of the topic and may leave out the tested detail. A link does not certify the answer key. Page numbers follow the file, including handouts with multiple slides per page. The archive contains 54 written-course files plus six practical resources, including selected study guide pages. This is an exam revision tool.</p></details>'}
 function study(){
  const pool=sessionPool(cfg), n=cfg.size==='All'?pool.length:Math.min(pool.length,cfg.size);
@@ -418,7 +418,7 @@ let progressGroup='lecture';
 function progress(){
  const bySubject=progressGroup==='subject';
  const groups=bySubject?subjectNames():sortedLectures();
- main.innerHTML='<div class="sectionhead"><div><h1>Your progress</h1><p>Your latest results on this device</p></div>'+btn('Review mistakes','filter:missed','outline')+'</div><div class="grid dashboard"><div class="stack"><div class="card"><div class="split"><div class="tabs progressTabs">'+btn('By lecture','group:lecture',!bySubject?'selected':'','aria-pressed="'+!bySubject+'"')+btn('By topic','group:subject',bySubject?'selected':'','aria-pressed="'+bySubject+'"')+'</div><button class="link" data-a="progressfilter" aria-pressed="false">In progress only</button></div><p class="tiny nolectures" hidden>Nothing in progress. Start a session to track your results here.</p>'+groups.map(i=>{
+ main.innerHTML='<div class="sectionhead"><div><h1>Your progress</h1><p>Your latest study results</p></div>'+btn('Review mistakes','filter:missed','outline')+'</div><div class="grid dashboard"><div class="stack"><div class="card"><div class="split"><div class="tabs progressTabs">'+btn('By lecture','group:lecture',!bySubject?'selected':'','aria-pressed="'+!bySubject+'"')+btn('By topic','group:subject',bySubject?'selected':'','aria-pressed="'+bySubject+'"')+'</div><button class="link" data-a="progressfilter" aria-pressed="false">In progress only</button></div><p class="tiny nolectures" hidden>Nothing in progress. Start a session to track your results here.</p>'+groups.map(i=>{
  const list=Q.filter(q=>bySubject?q.subject===i:q.lec===i),answered=list.filter(q=>user.results[q.id]),right=answered.filter(q=>user.results[q.id].ok).length,total=answered.filter(q=>user.results[q.id].ok!==null).length;
  if(!list.length)return '';
  return '<div class="lecturestat'+(answered.length&&answered.length<list.length?' underway':'')+'"><hr><div class="split"><b>'+esc(bySubject?i:D[i].name)+'</b><small>'+answered.length+' / '+list.length+'</small></div><div class="slim"><i style="width:'+answered.length/list.length*100+'%"></i></div><div class="split"><small>'+(total?Math.round(100*right/total)+'% accuracy':'No score yet')+'</small>'+btn('Questions',(bySubject?'bySubject:':'topic:')+i,'link')+'</div></div>'
@@ -433,7 +433,7 @@ function start(list,mode='Practice',shuffle=false,size='All'){
  if(!list.length)return;
  const ids=list.map(q=>q.id);
  if(shuffle)for(let i=ids.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}
- pending={ids:ids.slice(0,size==='All'?ids.length:+size),pos:0,mode,picks:{},marked:{},duration:mode==='Timed'?cfg.minutes*60000:0};
+ pending={sessionId:crypto.randomUUID(),ids:ids.slice(0,size==='All'?ids.length:+size),pos:0,mode,picks:{},marked:{},duration:mode==='Timed'?cfg.minutes*60000:0};
  if(user.session)confirmAction('Start a new session?','This replaces the session in progress. Answers you already checked are saved.','replace','Start new session');
  else replace()
 }
@@ -597,6 +597,7 @@ window.addEventListener('hashchange',e=>{if(location.hash.startsWith('#question/
 header();
 fetch('data.json?v=topics1').then(r=>r.json()).then(data=>{
  [D,Q]=data;by=Object.fromEntries(Q.map(q=>[q.id,q]));
+ window.MedfolioCleanBankSession(user,key,by);
  const numbers=new Map();
  Q.forEach(q=>{const k=q.doc+'/'+q.num;numbers.set(k,(numbers.get(k)||0)+1)});
  Q.forEach(q=>q.ambiguous=numbers.get(q.doc+'/'+q.num)>1);

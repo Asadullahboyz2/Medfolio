@@ -57,7 +57,7 @@ const mockExam = (() => {
        ${a?.updated?'<p class="tiny">The exam was updated. Replaced questions are unanswered. Your other selections are saved.</p>':''}
        ${a?`<h2>${answered(a)} of ${questions.length} answered</h2><p>${a.end?'Time remaining '+clockText():'Untimed'} · ${flagCount(a)} flagged</p>${control('Resume exam'+ic('arrow'),'resume','primary')}`:
         `<div class="row">${control(ic('play')+(last?'Retake untimed':'Start untimed'),'start:0','primary')}${control(ic('clock')+'Start timed · 90 min','start:90')}</div>`}
-       <p class="tiny">${lost?'Storage is unavailable on this device.':'Your answers are saved on this device separately from the question bank.'} The timer continues if you leave a timed exam.</p>
+       <p class="tiny">${lost?'Storage is unavailable on this device.':'Your answers are saved separately from the question bank.'} The timer continues if you leave a timed exam.</p>
        ${last?`<hr><div class="split"><div><b>Last score · ${summary(last)}</b><div class="tiny">Best ${state.best} / ${questions.length} · ${state.tries} completed</div></div>${control('Review answers','results')}</div>`:''}
       </section>`;
   }
@@ -174,7 +174,7 @@ const mockExam = (() => {
     if(cmd==='home')return go('study');
     if(cmd==='intro')return open(String(paper+1));
     if(cmd==='start'&&!state.current){
-      state.current={picks:{},flags:{},pos:0,end:+v?Date.now()+60000*(+v):null};saveState()
+      state.current={sessionId:crypto.randomUUID(),picks:{},flags:{},pos:0,end:+v?Date.now()+60000*(+v):null};saveState()
     }
     if(cmd==='start'||cmd==='resume'){
       attempt=state.current;position=attempt.pos;mode='take';filter='all'
