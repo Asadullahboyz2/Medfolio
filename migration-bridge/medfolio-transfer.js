@@ -19,10 +19,10 @@ function selectFields(key,value){
 for(const key of keys){try{const raw=localStorage.getItem(key);if(raw&&new TextEncoder().encode(raw).length<=600000)progress[key]=selectFields(key,JSON.parse(raw))}catch{readError=true}}
 const count=Object.keys(progress).length;
 const payload={format:'medfolio-progress-v1',progress};
-let nonce='';try{nonce=decodeURIComponent(location.hash.slice(1))}catch{}
+let sent=false,nonce='';try{nonce=decodeURIComponent(location.hash.slice(1))}catch{}
 const validNonce=/^[0-9a-f-]{36}$/i.test(nonce);
 $('summary').textContent=count?count+' study data sets found in this browser.'+(readError?' Some data could not be read.':''):'No recognised study progress was found in this browser. Use the browser where you studied.';
 $('send').disabled=!(count&&window.opener&&validNonce);
 $('download').disabled=!count;
-$('send').onclick=()=>{if(!window.opener||!validNonce)return;window.opener.postMessage({type:'medfolio-progress-v1',nonce,payload},target);$('send').disabled=true;$('status').textContent='Transfer sent. Return to the new Medfolio tab and confirm the import.'};
+$('send').onclick=()=>{if(sent||!count||!window.opener||!validNonce)return;sent=true;window.opener.postMessage({type:'medfolio-progress-v1',nonce,payload},target);$('send').disabled=true;$('status').textContent='Transfer sent. Return to the new Medfolio tab and confirm the import.'};
 $('download').onclick=()=>{const blob=new Blob([JSON.stringify(payload)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='medfolio-progress-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('status').textContent='Backup created. Keep it private and import it into your Medfolio account.'};
