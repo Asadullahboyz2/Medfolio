@@ -18,11 +18,11 @@ const unavailableStorage={getItem(){return null},setItem(){throw new Error('Brow
 function browserStorage(name){try{return window[name]}catch{return unavailableStorage}}
 const browserSession=browserStorage('sessionStorage');
 let storage=createStudyStorage({uid,guestStorage:browserStorage('localStorage'),sessionStorage:browserSession});
-let cloud=null;
+let cloud=null,accountDraft=null;
 let syncNotice=null;
 function showSyncStatus(text){
   if(!syncNotice){syncNotice=document.createElement('div');syncNotice.className='mf-sync-notice';syncNotice.setAttribute('role','status');document.querySelector('main')?.before(syncNotice)}
-  const warning=/unavailable|not yet synced|conflict|another device|storage is unavailable/i.test(text);
+  const warning=/unavailable|not yet synced|conflict|another device|verify your email|storage is unavailable/i.test(text);
   syncNotice.hidden=!warning;syncNotice.textContent=warning?text:'';
 }
 const isCurrent=()=>connection?.auth.currentUser?.uid===uid;
@@ -35,11 +35,24 @@ if(initialUser?.emailVerified){
     await cloud.load();storage=cloud;
   }catch{showSyncStatus('Cloud connection unavailable. Account progress is stored only for this session until you reconnect.') }
 }
+// Before email verification or when the Firestore SDK cannot start, keep
+// explicit pending drafts in the same per-UID queue. Never infer unsynced
+// edits from a merely cached snapshot. Verification/reload can safely merge
+// these drafts even if a cloud record already exists.
+if(uid&&!cloud){
+  accountDraft=createCloudStorage({uid,sessionStorage:browserSession,remote:null,
+    getCurrentUid:()=>connection.auth.currentUser?.uid,statusChange:showSyncStatus});
+  storage=accountDraft;
+  showSyncStatus(initialUser.emailVerified?'Cloud unavailable — changes stay in this tab until you reconnect.':'Verify your email to sync progress. Until then, changes stay in this tab.');
+}
+const activeProgress=cloud||accountDraft;
 window.MedfolioCleanBankSession=cleanBankSession;
 if(cloud){
-  window.addEventListener('online',()=>cloud.retry().catch(()=>{}));
-  window.addEventListener('beforeunload',event=>{if(cloud.hasPending()){event.preventDefault();event.returnValue=''}});
+  // Loading a remote snapshot behind an already-rendered legacy course
+  // would put its in-memory quiz state out of step with the merge baseline.
+  window.addEventListener('online',()=>{if(cloud.hasPending())cloud.flushAll().catch(()=>{})});
 }
+if(activeProgress)window.addEventListener('beforeunload',event=>{if(activeProgress.hasPending()){event.preventDefault();event.returnValue=''}});
 
 // The legacy application only receives its current account's storage adapter.
 window.MedfolioStorage=storage;
@@ -49,7 +62,7 @@ const ui=mountAccount({connection,initialUser,
   onRetry:cloud?async()=>{await timeout(cloud.retry(),12000);location.reload()}:null,
   hasConflict:()=>cloud?.hasConflict(),
   onConflict:cloud?async selection=>{await timeout(cloud.resolve(selection),12000);location.reload()}:null,
-  onBeforeSignOut:async()=>{if(cloud?.hasPending())try{await timeout(cloud.flushAll(),10000)}catch{if(!confirm('Some progress is not synced. Sign out anyway and discard these unsynced changes?'))throw {code:'medfolio/unsynced'}}},
+  onBeforeSignOut:async()=>{if(activeProgress?.hasPending())try{await timeout(activeProgress.flushAll(),10000)}catch{if(!confirm('Some progress is not synced. Sign out anyway and discard these unsynced changes?'))throw {code:'medfolio/unsynced'}}},
   onDelete:async user=>{
     const token=await connection.authSdk.getIdTokenResult(user);
     if(Date.now()-new Date(token.authTime).getTime()>5*60*1000)throw {code:'auth/requires-recent-login'};

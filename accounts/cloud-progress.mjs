@@ -11,7 +11,7 @@ export async function connectProgress(connection) {
 export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,statusChange=()=>{}}){
  const view=new Map(),pending=new Map();
  const pendingKey=accountKey(uid,'pending');
- let status='Loading account progress…',timer=null,inFlight=null,closed=false,conflict=null,choice=null;
+ let status=remote?'Loading account progress…':'Progress is saved only in this tab until cloud sync is available.',timer=null,inFlight=null,closed=false,conflict=null,choice=null;
  const tell=x=>{if(!closed&&getCurrentUid()===uid){status=x;statusChange(x)}};
  function ensure(){if(closed||getCurrentUid()!==uid)throw Error('Account changed; progress is not accessible')}
  function readCache(key){try{const s=sessionStorage.getItem(accountKey(uid,key));return s?normalize(key,s):null}catch{return null}}
@@ -34,25 +34,27 @@ export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,stat
  for(const [key,p] of pending)view.set(key,p.local);
  async function load(){
   ensure();
+  if(!remote)return;
   try{
    const items=await timeout(remote.load(),5500);ensure();
    for(const key of PROGRESS_KEYS){
     if(pending.has(key)){view.set(key,pending.get(key).local);continue}
     if(items.has(key))view.set(key,normalize(key,items.get(key)));
-    // Account-session data from an unverified account may be carried forward
-    // only when no cloud record exists. Guest keys are never read here.
-    else if(view.has(key))pending.set(key,{base:normalize(key,{}),local:view.get(key)});
+    // A cache is not evidence of an unsynced edit. Only explicit pending
+    // drafts can be uploaded; a missing server record must not be resurrected.
+    else {view.delete(key);try{sessionStorage.removeItem(accountKey(uid,key))}catch{}}
    }
    tell(pending.size?'Saving progress…':'Progress synced');
   }catch(e){tell('Cloud unavailable — showing cached progress only. Reconnect and retry.')}
   retain();if(pending.size)schedule();
  }
- function schedule(){if(closed||conflict)return;clearTimeout(timer);timer=setTimeout(()=>{flush().catch(()=>{})},650)}
+ function schedule(){if(closed||conflict||!remote)return;clearTimeout(timer);timer=setTimeout(()=>{flush().catch(()=>{})},650)}
  async function flush(){
   ensure();if(inFlight)return inFlight;
   if(conflict&&!choice)throw new ProgressConflict(conflict);
   clearTimeout(timer);
   if(!pending.size)return;
+  if(!remote)throw Error('Cloud sync unavailable');
   inFlight=(async()=>{
    try{
     for(const [key,p] of [...pending]){
@@ -86,7 +88,7 @@ export function createCloudStorage({uid,sessionStorage,remote,getCurrentUid,stat
   if(equal(prior,next))return;
   view.set(key,next);const old=pending.get(key);
   pending.set(key,{base:old?.base||prior,local:next});
-  if(retain())tell(conflict?'Session conflict — resolve from Account':'Changes waiting to sync');
+  if(retain())tell(!remote?'Cloud sync unavailable — progress is saved in this tab until you reconnect and verify your email.':conflict?'Session conflict — resolve from Account':'Changes waiting to sync');
   schedule();
  }
  function getItem(key){ensure();if(!PROGRESS_KEYS.includes(key))throw Error('Unknown course');return view.has(key)?JSON.stringify(view.get(key)):null}

@@ -95,7 +95,7 @@ export function mountAccount({connection,initialUser,onBeforeSignOut=async()=>{}
     const identity=el('div',null,'mf-identity');
     identity.append(el('strong',user.displayName||'Medfolio student'),el('p',user.email||'','muted'),el('span',user.emailVerified?'Email verified':'Email verification required',user.emailVerified?'mf-verified':'mf-unverified'));dialog.append(identity);
     if(!user.emailVerified){
-      dialog.append(el('p','Verify your email before using cloud progress or migrating existing progress.','muted'),
+      dialog.append(el('p','Verify your email before using cloud sync or migrating existing progress. Until then, your study changes stay in this browser tab; keep it open to avoid losing them.','muted'),
         button('Resend verification email',()=>run(async()=>{await sdk.sendEmailVerification(user);message('Verification email sent.')})),
         button('I have verified my email',()=>run(async()=>{await sdk.reload(user);await sdk.getIdToken(user,true);if(user.emailVerified){location.reload()}else message('Email is not verified yet. Check your inbox.',true)})));
     }else{
