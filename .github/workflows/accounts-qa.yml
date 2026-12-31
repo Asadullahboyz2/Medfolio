@@ -48,5 +48,5 @@ jobs:
           java-version: '25'
       - name: Install test-only Firebase packages
         run: npm install --no-save --no-package-lock firebase@13.5.1 @firebase/rules-unit-testing@6.0.0 firebase-tools@16.0.1
-      - name: Run rules against demo emulator only
-        run: npx --no-install firebase emulators:exec --project demo-medfolio --only firestore "node tests/firestore-emulator.mjs"
+      - name: Run rules and SDK integration against demo emulators only
+        run: npx --no-install firebase emulators:exec --project demo-medfolio --only auth,firestore "node tests/firestore-emulator.mjs && node tests/firebase-integration.mjs"

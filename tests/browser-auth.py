@@ -91,7 +91,8 @@ def route_all(route):
 
 def ready(page):
  page.locator('.mf-account-button').wait_for()
- page.wait_for_function("document.querySelector('#nav')?.children.length>0 && !document.querySelector('main .loading')")
+ expect(page.locator('#nav a').first).to_be_visible(timeout=15000)
+ expect(page.locator('main .loading')).to_have_count(0,timeout=15000)
  assert 'Could not load' not in page.locator('main').inner_text()
  assert 'Refresh to try again' not in page.locator('main').inner_text()
 
