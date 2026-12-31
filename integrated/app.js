@@ -44,10 +44,45 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const num=n=>n.toLocaleString('en-US'), letter=n=>String.fromCharCode(65+n);
 const key='mf:medi4301:v1', P=['Final 2019','Final 2021','Final 2022','ICA 2013','ICA 2018','ICA 2020','ICA 2021','ICA practice · Mohammed','ICA guidance','ICA 2022','Integrated ICA 1','Final practice · Mohammed'];
 const by=Object.fromEntries(Q.map(q=>[q.id,q])),kind=q=>q.o?'MCQ':'SAQ',series=q=>[7,11].includes(q.p)?'Practice':q.p<3?'Final':'ICA', unique=a=>[...new Set(a)];
-const papers=unique(Q.map(q=>q.p)),topics=unique(Q.map(q=>q.t)).sort(),units=Object.keys(D).sort((a,b)=>Number(+b>=50&&+b<60)-Number(+a>=50&&+a<60)),course=i=>i<100?'Integrated':i<200?'Alimentary':i<400?'Uro':'Nutrition';
+const papers=unique(Q.map(q=>q.p)),units=Object.keys(D).sort((a,b)=>Number(+b>=50&&+b<60)-Number(+a>=50&&+a<60)),course=i=>i<100?'Integrated':i<200?'Alimentary':i<400?'Uro':'Nutrition';
+// Main cases for Integrated Module II, in the course's teaching order.
+// Each paper uses its own case numbering. Assign by stable question ID within
+// the paper, keeping the original wording, detailed search terms and keys.
+const mainCases=['Vomiting','Abdominal Pain','Urinary Retention','Failure to Thrive','Pregnancy','Cachexia'];
+const caseOf=new Map();
+function assignCases(p,groups){
+ for(const [caseIndex,ranges] of groups.entries()){
+  if(!ranges)continue;
+  for(const span of ranges.split(',')){
+   const [start,end=start]=span.split('-').map(Number);
+   for(let n=start;n<=end;n++){
+    const id=p+'-'+n;
+    if(!by[id]||caseOf.has(id))throw Error('Check Integrated assignment '+id);
+    caseOf.set(id,caseIndex)
+   }
+  }
+ }
+}
+// Finals 2019, 2021, 2022
+assignCases(0,['9-11','', '20-22','12-19','1-8,34-39','23-33,40-47,50']);
+assignCases(1,['20,23,29','21,25-28','22,30-31','5,7-8,24','2-3,14-19','4,9-13,33']);
+assignCases(2,['37,46','41-42','10-14,43-45','30-34,38-40','1-9,20-26','47-48']);
+// ICA papers, with case changes where a patient re-presents for another problem.
+assignCases(3,['7-15','16-20,26-30','','21,23-25']);
+assignCases(4,['10-11,16-17','12-15,18','1-9']);
+assignCases(5,['2-4,8','1','5-7,9']);
+assignCases(6,['3,6','1,4','','','','2,5']);
+assignCases(9,['3-5,8-9,17-18','1-2,6,10-11','12-16','','','7']);
+assignCases(10,['5-9','10,12-18','19-25','','','11']);
+// Student practice papers
+assignCases(7,['1,10,16,18-19,22,25-32,61-63','3-4,6,8-9,12,14,23-24,52-60,66-68','2,11,13,17,21,33-48,64']);
+assignCases(11,['','','','1-38','39-76','77-101']);
+const caseName=q=>mainCases[caseOf.get(q.id)]||'';
+const caseQuestions=Q.filter(q=>caseOf.has(q.id));
+
 let user={saved:[],results:{},night:false,s:null},lost=false;
 try{Object.assign(user,JSON.parse(localStorage.getItem(key)||'{}'))}catch{lost=true}
-const init=()=>({scope:'All',type:'Both',p:[],t:[],r:[],state:'All questions',search:''});
+const init=()=>({scope:'All',type:'Both',p:[],cases:[],r:[],state:'All questions',search:''});
 let f=init(),limit='10',random=true,route,page=0,origin='study';
 const b=(action,label,cls='outline',extra='')=>'<button type="button" data-do="'+esc(action)+'" class="'+cls+'" '+extra+'>'+label+'</button>';
 const heading=(name,label)=>'<h2 class="section-title">'+ic(name)+label+'</h2>';
@@ -92,14 +127,37 @@ function header(){
  $('saved').innerHTML=ic('save',route==='saved')+'Saved <b>'+user.saved.length+'</b>';
  $('nav').innerHTML=['study','bank','lectures','progress'].map((k,i)=>'<a href="#'+k+'" class="'+((route===k||k==='study'&&['session','results'].includes(route))?'active':'')+'">'+ic(Object.keys(tags)[i])+Object.values(tags)[i]+'</a>').join('');
 }
-function match(q){
- return (route!=='saved'||saved(q.id))&&(f.scope==='All'||f.scope===series(q))&&(f.type==='Both'||kind(q)===f.type)&&(!f.p.length||f.p.includes(q.p))&&(!f.t.length||f.t.includes(q.t))&&(!f.r.length||q.r.some(r=>f.r.includes(r.split('.')[0])))&&(f.state==='All questions'||f.state==='Saved'&&saved(q.id)||state(q)===f.state)&&(!f.search||[q.c,q.q,q.t,P[q.p],q.n,...(q.o||[])].join(' ').toLowerCase().includes(f.search.toLowerCase().trim()))
+// Standalone items stay available when studying a paper, lecture or saved list.
+function includeStandalone(){return f.p.length||f.r.length||route==='saved'||f.state==='Saved'||route==='bank'&&f.review&&['Needs work','Unseen'].includes(f.state)}
+function match(q,ignoreCase=false){
+ if(!ignoreCase){
+  if(f.cases.length&&!f.cases.includes(caseOf.get(q.id)))return false;
+  if(!f.cases.length&&!includeStandalone()&&!caseOf.has(q.id))return false;
+ }
+ return (route!=='saved'||saved(q.id))&&(f.scope==='All'||f.scope===series(q))&&(f.type==='Both'||kind(q)===f.type)&&(!f.p.length||f.p.includes(q.p))&&(!f.r.length||q.r.some(r=>f.r.includes(r.split('.')[0])))&&(f.state==='All questions'||f.state==='Saved'&&saved(q.id)||state(q)===f.state)&&(!f.search||[q.c,q.q,q.t,caseName(q),P[q.p],q.n,...(q.o||[])].join(' ').toLowerCase().includes(f.search.toLowerCase().trim()))
 }
-const pool=()=>Q.filter(match),options=(a,v)=>a.map(x=>'<option '+(v===x?'selected':'')+'>'+esc(x)+'</option>').join('');
-const labels={p:'Papers',t:'Topics',r:'Lectures & readings'},choices={p:papers,t:topics,r:units},label=(k,v)=>k==='p'?P[v]:k==='r'?title(v):v;
+const pool=()=>Q.filter(q=>match(q)),options=(a,v)=>a.map(x=>'<option '+(v===x?'selected':'')+'>'+esc(x)+'</option>').join('');
+const labels={p:'Papers',r:'Lectures & readings'},choices={p:papers,r:units},label=(k,v)=>k==='p'?P[v]:k==='r'?title(v):v;
 function tabs(k,a){return '<div class="tabs">'+a.map(v=>b('set:'+k+':'+v,v,f[k]===v?'selected':'','aria-pressed="'+(f[k]===v)+'"')).join('')+'</div>'}
+function renderCases(){
+ const counts=mainCases.map(()=>0);
+ for(const q of Q)if(caseOf.has(q.id)&&match(q,true))counts[caseOf.get(q.id)]++;
+ const scope=includeStandalone()&&!f.cases.length?'All matching questions':f.cases.length?f.cases.length+' selected':'All six cases';
+ return '<div class="split"><h3 id="caseTitle">Main cases</h3><small>'+scope+'</small></div><div class="casegrid" role="group" aria-labelledby="caseTitle">'+mainCases.map((name,i)=>{
+  const on=f.cases.includes(i);
+  return b('case:'+i,'<span>'+name+'</span><span class="casecount">'+counts[i]+'</span>','casebtn','aria-pressed="'+on+'" aria-label="'+name+', '+counts[i]+' questions" '+hide(!on&&!counts[i]))
+ }).join('')+'</div>'
+}
+function caseProgress(){
+ return '<section class="card stack impapers">'+heading('layers','Main cases')+mainCases.map((name,i)=>{
+  const items=caseQuestions.filter(q=>caseOf.get(q.id)===i);
+  const done=items.filter(q=>q.id in user.results).length;
+  return '<div><div class="split">'+b('browseCase:'+i,name,'link')+'<small>'+done+' / '+items.length+'</small></div>'+bar(done,items.length)+'</div>'
+ }).join('')+'</section>'
+}
+
 function filters(){
- return '<div class="imfilters">'+tabs('scope',['All','ICA','Final','Practice'])+tabs('type',['Both','MCQ','SAQ'])+'</div><div class="impicks">'+Object.keys(labels).map(k=>b('pick:'+k,ic({p:'paper',t:'grid',r:'book'}[k])+esc(f[k].length===0?labels[k]:f[k].length===1?label(k,f[k][0]):labels[k]+' ('+f[k].length+')')+ic('down'),'outline'+(f[k].length?' chosen':''))).join('')+'</div><div class="split"><select aria-label="Filter by progress" id="state">'+options(['All questions','Unseen','Needs work','Full marks','Reviewed','Saved'],f.state)+'</select>'+b('clear','Clear filters','link')+'</div>'+whenever(f.search&&route==='study','<small>Search · '+esc(f.search)+'</small>')
+ return '<div id="casePicker">'+renderCases()+'</div><div class="imfilters">'+tabs('scope',['All','ICA','Final','Practice'])+tabs('type',['Both','MCQ','SAQ'])+'</div><div class="impicks">'+Object.keys(labels).map(k=>b('pick:'+k,ic({p:'paper',r:'book'}[k])+esc(f[k].length===0?labels[k]:f[k].length===1?label(k,f[k][0]):labels[k]+' ('+f[k].length+')')+ic('down'),'outline'+(f[k].length?' chosen':''))).join('')+'</div><div class="split"><select aria-label="Filter by progress" id="state">'+options(['All questions','Unseen','Needs work','Full marks','Reviewed','Saved'],f.state)+'</select>'+b('clear','Clear filters','link')+'</div>'+whenever(f.search&&route==='study','<small>Search · '+esc(f.search)+'</small>')
 }
 function pick(k){
  const dlg=$('subjectDialog'),a=choices[k].filter(i=>(k!=='r'||hasQuestions(i))&&(k!=='p'||f.scope==='All'||f.scope===series({p:i})));
@@ -129,15 +187,15 @@ function study(){
  '<small>'+(!a.length?'No questions match these filters.':both(a)+' available'+(f.scope==='Practice'?' · Student-written practice sets':''))+'</small></section>'+
  '<div class="side"><section class="card stack"><div class="split">'+heading('chart','Your progress')+b('progress',ic('right'),'iconbtn','aria-label="See progress"')+'</div><div><div class="split"><span><strong>'+done+'</strong> <small>of '+Q.length+' reviewed</small></span><b class="active">'+(done&&done*100<Q.length?'&lt;1':Math.round(done*100/Q.length))+'%</b></div>'+bar(done,Q.length)+'</div><div class="split">'+b('focus:SAQ',ic('pen')+' SAQs only','link')+b('focus:Needs work','Needs work '+ic('right'),'link')+'</div></section>'+
  '<section class="card stack">'+heading('book','Short answers')+'<p class="muted">Write your answer, then reveal the marking scheme. Tick each point you covered. Paper totals are labelled, and the remaining marks are for practice.</p>'+b('info','Read the ICA guidance '+ic('right'),'link')+b('library',ic('book')+' Browse 10 course PDFs','outline')+'</section></div></div>'+
- '<section class="card stack impapers">'+heading('paper','Browse papers')+'<div class="implist">'+papers.map(p=>{let z=Q.filter(q=>q.p===p);return b('paper:'+p,'<span>'+esc(P[p])+'<small>'+both(z)+'</small></span>'+ic('right'),'outline')}).join('')+'</div><small>ICA 2022 skips Q17 in the scan. Final 2022 contains 34 MCQs and 14 SAQs. Student recalls may have incomplete wording. Open the original page after answering to compare.</small></section>'
+ '<section class="card stack impapers">'+heading('paper','Browse papers')+'<small>Full papers include standalone questions outside the six main cases.</small>'+'<div class="implist">'+papers.map(p=>{let z=Q.filter(q=>q.p===p);return b('paper:'+p,'<span>'+esc(P[p])+'<small>'+both(z)+'</small></span>'+ic('right'),'outline')}).join('')+'</div><small>ICA 2022 skips Q17 in the scan. Final 2022 contains 34 MCQs and 14 SAQs. Student recalls may have incomplete wording. Open the original page after answering to compare.</small></section>'
 }
 function list(){
  const a=pool(),at=page*20;
- $('found').innerHTML='<div class="split"><b>'+a.length+(a.length===1?' question':' questions')+'</b>'+b('all','Practise selection '+ic('play'),'outline',hide(!a.length))+'</div>'+a.slice(at,at+20).map(q=>b('open:'+q.id,'<span><small>'+fullname(q)+' · '+kind(q)+' · '+esc(q.t)+'</small>'+esc(q.q)+'<small>'+state(q)+(saved(q.id)?' · Saved':'')+'</small></span>'+ic('right'),'imline')).join('')+(a.length?'<div class="split">'+b('page:-1','Previous','outline',hide(!page))+'<small>Page '+(page+1)+' of '+Math.ceil(a.length/20)+'</small>'+b('page:1','Next','outline',hide(at+20>=a.length))+'</div>':'<p class="muted">No matches. '+(route==='saved'?'Use the bookmark on a question to save it.':'Try clearing your filters.')+'</p>')
+ $('found').innerHTML='<div class="split"><b>'+a.length+(a.length===1?' question':' questions')+'</b>'+b('all','Practise selection '+ic('play'),'outline',hide(!a.length))+'</div>'+a.slice(at,at+20).map(q=>b('open:'+q.id,'<span><small>'+fullname(q)+' · '+kind(q)+(caseName(q)?' · '+esc(caseName(q)):'')+'</small>'+esc(q.q)+'<small>'+state(q)+(saved(q.id)?' · Saved':'')+'</small></span>'+ic('right'),'imline')).join('')+(a.length?'<div class="split">'+b('page:-1','Previous','outline',hide(!page))+'<small>Page '+(page+1)+' of '+Math.ceil(a.length/20)+'</small>'+b('page:1','Next','outline',hide(at+20>=a.length))+'</div>':'<p class="muted">No matches. '+(route==='saved'?'Use the bookmark on a question to save it.':'Try clearing your filters.')+'</p>')
 }
 function bank(){
  main.innerHTML='<div class="sectionhead"><h1>'+(route==='saved'?'Saved questions':'Question bank')+'</h1></div><div class="card stack"><input class="imfind" id="search" placeholder="Search cases, questions or options" aria-label="Search questions" type="search" value="'+esc(f.search)+'">'+filters()+'</div><div class="card stack impapers" id="found"></div>';list();
- $('search').oninput=e=>{f.search=e.target.value;page=0;list()}
+ $('search').oninput=e=>{f.search=e.target.value;page=0;$('casePicker').innerHTML=renderCases();list()}
 }
 function lectures(){
  main.innerHTML='<div class="sectionhead"><div><h1>Lectures & readings</h1><p>Browse 10 complete Integrated PDFs and the pages linked to questions across all four courses.</p></div></div><section class="card stack"><input type="search" id="search" class="imfind" placeholder="Search teaching materials" aria-label="Search teaching materials"><div id="lect"></div></section>';
@@ -211,7 +269,7 @@ function progress(inSession=false){
  const done=qs.filter(q=>inSession?res[q.id]?.done:!!res[q.id]),scored=done.filter(q=>!q.unscored),got=sum(scored.map(q=>res[q.id].score)),total=sum(scored.map(max)),miss=qs.filter(q=>!res[q.id]||inSession&&!res[q.id].done),wrong=scored.filter(q=>res[q.id].score<max(q));
  main.innerHTML='<div class="sectionhead"><h1>'+(inSession?'Session review':'Your progress')+'</h1></div><div class="card stack"><div class="split"><h2>'+done.length+' of '+qs.length+' reviewed</h2><b class="active">'+got+' / '+total+' marks</b></div>'+bar(done.length,qs.length)+'<small>Scores include marked attempts only. '+(done.length-scored.length)+' review-only questions excluded. '+(inSession?'':'Your latest result for each question is saved on this device.')+'</small><div class="row">'+
  (inSession?(miss.length?b('jump:'+qs.indexOf(miss[0]),'Continue unanswered','outline'):'')+b('complete','Finish session','primary'):b('focus:Needs work','Practise missed questions','primary',hide(!wrong.length))+b('focus:Unseen','Unseen questions','outline',hide(!miss.length)))+'</div></div>'+
- '<div class="card stack impapers">'+(inSession?qs.map((q,i)=>b('jump:'+i,'<span><small>'+fullname(q)+' · '+(res[q.id]?.done?q.unscored?'Reviewed':res[q.id].score+' / '+max(q):'Unmarked')+'</small>'+esc(q.q)+'</span>'+ic('right'),'imline')).join(''):papers.map(p=>{
+ (inSession?'':caseProgress())+'<div class="card stack impapers">'+(inSession?qs.map((q,i)=>b('jump:'+i,'<span><small>'+fullname(q)+' · '+(res[q.id]?.done?q.unscored?'Reviewed':res[q.id].score+' / '+max(q):'Unmarked')+'</small>'+esc(q.q)+'</span>'+ic('right'),'imline')).join(''):heading('paper','Papers')+papers.map(p=>{
  const a=qs.filter(q=>q.p===p),z=done.filter(q=>q.p===p);return '<div><div class="split">'+b('paper:'+p,esc(P[p]),'link')+'<small>'+z.length+' / '+a.length+'</small></div>'+bar(z.length,a.length)+'</div>'
  }).join(''))+'</div>'
 }
@@ -300,12 +358,18 @@ document.addEventListener('click',e=>{
  case 'retry':showPage();break;
  case 'backrefs':showPages(backRefs.gallery,backRefs.slide);break;
  case 'docs':showPages(unique(Q.flatMap(q=>q.r).filter(r=>r.startsWith(v+'.'))).sort((x,y)=>+x.split('.')[1]-y.split('.')[1]));break;
+ case 'case':{
+  const i=Number(v);
+  f.cases=f.cases.includes(i)?f.cases.filter(j=>j!==i):[...f.cases,i];
+  page=0;draw();break
+ }
+ case 'browseCase':reset();f.cases=[+v];go('bank');break;
  case 'set':f[v]=w;if(v==='scope')f.p=[];page=0;draw();break;
  case 'pick':pick(v);break;
  case 'clear':reset();draw();break;
  case 'paper':reset();f.p=[+v];go('bank');break;
  case 'lec':reset();f.r=[v];go('bank');break;
- case 'focus':reset();if(v==='SAQ')f.type=v;else f.state=v;go('bank');break;
+ case 'focus':reset();if(v==='SAQ')f.type=v;else{f.state=v;f.review=true}go('bank');break;
  case 'page':page+=+v;list();window.scrollTo(0,0);break;
  case 'progress':go('progress');break;
  case 'library':go('lectures');break;
