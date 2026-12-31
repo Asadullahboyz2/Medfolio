@@ -125,48 +125,76 @@ function header(){
  document.documentElement.classList.toggle('dark',user.night);
  $('theme').innerHTML=ic(user.night?'sun':'moon');
  $('saved').innerHTML=ic('save',route==='saved')+'Saved <b>'+user.saved.length+'</b>';
- $('nav').innerHTML=['study','bank','lectures','progress'].map((k,i)=>'<a href="#'+k+'" class="'+((route===k||k==='study'&&['session','results'].includes(route))?'active':'')+'">'+ic(Object.keys(tags)[i])+Object.values(tags)[i]+'</a>').join('');
+ $('theme').title=user.night?'Switch to light mode':'Switch to dark mode';
+ $('saved').className=route==='saved'?'active':'';
+ $('saved').ariaLabel='Saved items ('+user.saved.length+')';
+ $('nav').innerHTML=['study','bank','lectures','progress'].map((k,i)=>{
+  const active=route===k||k==='study'&&['session','results'].includes(route);
+  return '<a href="#'+k+'" '+(active?'class="active" aria-current="page"':'')+'>'+ic(Object.keys(tags)[i])+(k==='bank'?'<span class="full">Question bank</span><span class="short">Bank</span>':Object.values(tags)[i])+'</a>'
+ }).join('');
 }
 // Standalone items stay available when studying a paper, lecture or saved list.
-function includeStandalone(){return f.p.length||f.r.length||route==='saved'||f.state==='Saved'||route==='bank'&&f.review&&['Needs work','Unseen'].includes(f.state)}
-function match(q,ignoreCase=false){
- if(!ignoreCase){
-  if(f.cases.length&&!f.cases.includes(caseOf.get(q.id)))return false;
-  if(!f.cases.length&&!includeStandalone()&&!caseOf.has(q.id))return false;
- }
- return (route!=='saved'||saved(q.id))&&(f.scope==='All'||f.scope===series(q))&&(f.type==='Both'||kind(q)===f.type)&&(!f.p.length||f.p.includes(q.p))&&(!f.r.length||q.r.some(r=>f.r.includes(r.split('.')[0])))&&(f.state==='All questions'||f.state==='Saved'&&saved(q.id)||state(q)===f.state)&&(!f.search||[q.c,q.q,q.t,caseName(q),P[q.p],q.n,...(q.o||[])].join(' ').toLowerCase().includes(f.search.toLowerCase().trim()))
+function includeStandalone(f){return route==='bank'&&f.all||f.p.length||f.r.length||route==='saved'||f.state==='Saved'||route==='bank'&&f.review&&['Needs work','Unseen'].includes(f.state)}
+function match(q,filters=f){
+  if(filters.cases.length&&!filters.cases.includes(caseOf.get(q.id)))return false;
+  if(!filters.cases.length&&!includeStandalone(filters)&&!caseOf.has(q.id))return false;
+ return (route!=='saved'||saved(q.id))&&(filters.scope==='All'||filters.scope===series(q))&&(filters.type==='Both'||kind(q)===filters.type)&&(!filters.p.length||filters.p.includes(q.p))&&(!filters.r.length||q.r.some(r=>filters.r.includes(r.split('.')[0])))&&(filters.state==='All questions'||filters.state==='Saved'&&saved(q.id)||state(q)===filters.state)&&(!filters.search||[q.c,q.q,q.t,caseName(q),P[q.p],q.n,...(q.o||[])].join(' ').toLowerCase().includes(filters.search.toLowerCase().trim()))
 }
 const pool=()=>Q.filter(q=>match(q)),options=(a,v)=>a.map(x=>'<option '+(v===x?'selected':'')+'>'+esc(x)+'</option>').join('');
-const labels={p:'Papers',r:'Lectures & readings'},choices={p:papers,r:units},label=(k,v)=>k==='p'?P[v]:k==='r'?title(v):v;
-function tabs(k,a){return '<div class="tabs">'+a.map(v=>b('set:'+k+':'+v,v,f[k]===v?'selected':'','aria-pressed="'+(f[k]===v)+'"')).join('')+'</div>'}
-function renderCases(){
- const counts=mainCases.map(()=>0);
- for(const q of Q)if(caseOf.has(q.id)&&match(q,true))counts[caseOf.get(q.id)]++;
- const scope=includeStandalone()&&!f.cases.length?'All matching questions':f.cases.length?f.cases.length+' selected':'All six cases';
- return '<div class="split"><h3 id="caseTitle">Main cases</h3><small>'+scope+'</small></div><div class="casegrid" role="group" aria-labelledby="caseTitle">'+mainCases.map((name,i)=>{
-  const on=f.cases.includes(i);
-  return b('case:'+i,'<span>'+name+'</span><span class="casecount">'+counts[i]+'</span>','casebtn','aria-pressed="'+on+'" aria-label="'+name+', '+counts[i]+' questions" '+hide(!on&&!counts[i]))
- }).join('')+'</div>'
+const groups={cases:mainCases.map((_,i)=>i),p:papers,r:units.filter(hasQuestions)};
+const captions={cases:'cases',p:'papers',r:'lectures'};
+const icons={cases:'layers',p:'paper',r:'book'};
+const optionName=(k,v)=>k==='cases'?mainCases[v]:k==='p'?P[v]:title(v);
+const groupKeys=Object.keys(groups);
+const exams=['All','ICA','Final','Practice'],types=['Both','MCQ','SAQ'],states=['All questions','Unseen','Needs work','Full marks','Reviewed','Saved'];
+const display=v=>v==='All'?'All exams':v;
+const selectBox=(key,name,values,val)=>'<div class="select"><select id="'+key+'" aria-label="'+name+'">'+values.map(v=>'<option value="'+v+'" '+(v===val?'selected':'')+'>'+display(v)+'</option>').join('')+'</select>'+ic('down')+'</div>';
+const choose=(k,values,cls='chooser')=>'<div class="'+cls+'">'+values.map(v=>b('set:'+k+':'+v,k==='scope'?display(v):v,f[k]===v?'selected':'','aria-pressed="'+(f[k]===v)+'"')).join('')+'</div>';
+function picker(k){
+ const a=f[k],t=captions[k],name=a.length===1?optionName(k,a[0]):(a.length||'All')+' '+t;
+ return b('pick:'+k,ic(icons[k])+'<span>'+esc(name)+'</span>'+ic('down'),'subjectButton'+(a.length?' chosen':''),'id="'+k+'" aria-haspopup="dialog" aria-label="Choose '+t+', '+esc(name)+'" title="'+esc(a.map(v=>optionName(k,v)).join(', ')||'Choose one or more '+t)+'"')
 }
-function caseProgress(){
- return '<section class="card stack impapers">'+heading('layers','Main cases')+mainCases.map((name,i)=>{
-  const items=caseQuestions.filter(q=>caseOf.get(q.id)===i);
-  const done=items.filter(q=>q.id in user.results).length;
-  return '<div><div class="split">'+b('browseCase:'+i,name,'link')+'<small>'+done+' / '+items.length+'</small></div>'+bar(done,items.length)+'</div>'
- }).join('')+'</section>'
+function chips(){
+ const tags=groupKeys.flatMap(k=>f[k].map((v,i)=>{
+  const name=esc(optionName(k,v));
+  return b('remove:'+k+':'+i,ic(icons[k])+'<span>'+name+'</span>'+ic('x'),'subjectTag','aria-label="Remove '+name+'" title="'+name+'"')
+ }));
+ if(route==='study'&&f.search)tags.push(b('remove:search',ic('search')+esc(f.search)+ic('x'),'subjectTag','aria-label="Remove search"'));
+ return tags.length?'<div class="chosenGroup"><div class="selectedTags">'+tags.join('')+'</div>'+(tags.length>1?b('remove:all','Clear selections','link'):'')+'</div>':''
 }
-
-function filters(){
- return '<div id="casePicker">'+renderCases()+'</div><div class="imfilters">'+tabs('scope',['All','ICA','Final','Practice'])+tabs('type',['Both','MCQ','SAQ'])+'</div><div class="impicks">'+Object.keys(labels).map(k=>b('pick:'+k,ic({p:'paper',r:'book'}[k])+esc(f[k].length===0?labels[k]:f[k].length===1?label(k,f[k][0]):labels[k]+' ('+f[k].length+')')+ic('down'),'outline'+(f[k].length?' chosen':''))).join('')+'</div><div class="split"><select aria-label="Filter by progress" id="state">'+options(['All questions','Unseen','Needs work','Full marks','Reviewed','Saved'],f.state)+'</select>'+b('clear','Clear filters','link')+'</div>'+whenever(f.search&&route==='study','<small>Search · '+esc(f.search)+'</small>')
-}
+const questionCount=n=>num(n)+' question'+(n===1?'':'s');
 function pick(k){
- const dlg=$('subjectDialog'),a=choices[k].filter(i=>(k!=='r'||hasQuestions(i))&&(k!=='p'||f.scope==='All'||f.scope===series({p:i})));
- dlg.innerHTML='<div class="split"><h2 id="subjectTitle">'+labels[k]+'</h2>'+b('close',ic('x'),'iconbtn','aria-label="Close"')+'</div><input id="match" class="imfind" type="search" placeholder="Search" aria-label="Search filters"><div class="picklist">'+a.map((v,i)=>'<label><input type="checkbox" value="'+i+'" '+(f[k].includes(v)?'checked':'')+'>'+esc(label(k,v))+'</label>').join('')+'</div><div class="split">'+b('deselect','Clear selection','link')+b('apply','Apply','primary')+'</div>';
- dlg.querySelector('#match').oninput=e=>dlg.querySelectorAll('label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
- dlg.querySelector('[data-do="deselect"]').onclick=()=>dlg.querySelectorAll('input:checked').forEach(i=>i.checked=false);
- dlg.querySelector('[data-do="apply"]').onclick=()=>{f[k]=[...dlg.querySelectorAll('input:checked')].map(i=>a[i.value]);dlg.close();page=0;draw()};
- dlg.showModal()
+ const dlg=$('subjectDialog'),t=captions[k],a=groups[k].filter(i=>k!=='p'||f.scope==='All'||f.scope===series({p:i}));
+ const count=selected=>{const filters={...f,[k]:selected};return Q.filter(q=>match(q,filters)).length};
+ dlg.innerHTML=`<div class="split"><h2 id="subjectTitle">Choose ${t}</h2>${b('close',ic('x'),'iconbtn','aria-label="Close '+t+'"')}</div>
+ <p class="muted">Choose one or more. Counts reflect your other filters.</p>
+ ${k==='cases'?'':'<label class="search pickSearch">'+ic('search')+'<input type="search" placeholder="Search '+t+'" aria-label="Search '+t+'"></label>'}
+ <div class="pickerList"><section class="pickSection"><div class="subjectChoices ${k==='r'?'longList':''}">${a.map((v,i)=>{
+  const on=f[k].includes(v),n=count([v]),name=esc(optionName(k,v));
+  return '<label class="subjectChoice"><input type="checkbox" value="'+i+'" aria-label="'+name+'" '+(on?'checked':'')+' '+hide(!on&&!n)+'><span>'+name+'</span><b>'+n+'</b></label>'
+ }).join('')}</div></section><p class="muted pickEmpty" hidden>No matching ${t}.</p></div>
+ <div class="split pickerFoot">${b('deselect','All '+t,'link')}${b('apply','Apply','primary','id="applyPicker"')}</div>`;
+ const inputs=[...dlg.querySelectorAll('input[type=checkbox]')],selected=()=>inputs.filter(i=>i.checked).map(i=>a[i.value]);
+ const update=()=>{const picks=selected();$('subjectTitle').textContent='Choose '+t+(picks.length?' ('+picks.length+')':'');$('applyPicker').textContent='Apply · '+questionCount(count(picks))};
+ inputs.forEach(input=>input.onchange=update);
+ const search=dlg.querySelector('input[type=search]');
+ if(search)search.oninput=()=>{inputs.forEach(i=>i.parentElement.hidden=!i.parentElement.textContent.toLowerCase().includes(search.value.trim().toLowerCase()));dlg.querySelector('.pickEmpty').hidden=inputs.some(i=>!i.parentElement.hidden)};
+ dlg.querySelector('[data-do="deselect"]').onclick=()=>{inputs.forEach(i=>i.checked=false);update()};
+ $('applyPicker').onclick=()=>{f[k]=selected();dlg.close();page=0;draw();$(k)?.focus({preventScroll:true})};
+ update();dlg.showModal()
 }
+const missed=q=>state(q)==='Needs work';
+function stats(){
+ const done=Q.filter(q=>q.id in user.results),graded=done.filter(q=>!q.unscored),correct=graded.filter(q=>!missed(q)).length;
+ const pct=100*done.length/Q.length;
+ const score=pct>0&&pct<1?'<1':pct>99&&pct<100?'99':Math.round(pct);
+ return `<div class="progress">
+ <div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="53"/><circle cx="60" cy="60" r="53" pathLength="100" stroke-dasharray="${pct} 100" opacity="${pct?1:0}"/></svg>
+ <div><strong>${score}%</strong><small>Complete</small></div></div>
+ <div class="numbers">${[['Answered',num(done.length)],['Remaining',num(Q.length-done.length)],['Accuracy',graded.length?Math.round(100*correct/graded.length)+'%':'—']].map(([a,b])=>`<div class="split"><span>${a}</span><b>${b}</b></div>`).join('')}</div></div>`
+}
+const shortcut=(i,c,l,n,a)=>b(a,`<span class="ico ${c}">${ic(i)}</span>${l}<b>${num(n)}</b>${ic('right')}`,'shortcut');
+const localNote=()=>`<div class="localnote">${ic('device')}${lost?'Storage unavailable on this device':'Progress saved in this browser'}</div>`;
 function artwork(){return `<svg class="imart" aria-hidden="true" viewBox="0 0 440 206" xmlns="http://www.w3.org/2000/svg">
 <defs><linearGradient id="clip" x1=".1" y1="0" x2=".8" y2="1"><stop stop-color="#9a84e4"/><stop offset="1" stop-color="#544197"/></linearGradient><linearGradient id="silver"><stop stop-color="#eeeaff"/><stop offset=".47" stop-color="#afa5d8"/><stop offset="1" stop-color="#7e70b5"/></linearGradient><filter id="sh"><feDropShadow dx="2" dy="6" stdDeviation="5" flood-color="#503b92" flood-opacity=".22"/></filter></defs>
 <g stroke="#9385cc" opacity=".45" stroke-width="1"><ellipse cx="230" cy="110" rx="167" ry="70" transform="rotate(-14 230 110)"/><ellipse cx="220" cy="100" rx="185" ry="86" transform="rotate(14 220 100)" stroke-dasharray="4 5"/></g>
@@ -177,45 +205,106 @@ function artwork(){return `<svg class="imart" aria-hidden="true" viewBox="0 0 44
 <g transform="rotate(14 319 100)" filter="url(#sh)"><path d="M324 123c0 73-68 83-78 38-6-27 28-43 13-67" stroke="#463675" stroke-width="10"/><path d="M324 122c0 73-68 83-78 38-6-27 28-43 13-67" stroke="#7861bb" stroke-width="4"/>
 <path d="M308 31c-39-21-17 97 16 91s56-107 20-91" stroke="#645399" stroke-width="8"/><path d="M308 31c-34-18-18 47-11 58m47-58c30-13 13 47 6 58" stroke="url(#silver)" stroke-width="6"/><path d="M304 29l7 3m37-3-7 3" stroke="#41306e" stroke-width="11"/><circle cx="258" cy="87" r="21" fill="url(#silver)" stroke="#574687"/><circle cx="258" cy="87" r="15" fill="#7363a8" stroke="#fff"/><circle cx="258" cy="87" r="8" fill="url(#silver)" stroke="#4d3e80"/></g></svg>`}
 const bar=(v,total)=>'<div class="imbar"><div style="width:'+100*v/(total||1)+'%"></div></div>';
+
 function study(){
- let a=pool(),s=user.s,done=Q.filter(q=>q.id in user.results).length;
- main.innerHTML='<section class="hero">'+artwork()+'<div class="label">'+ic('cap')+' MEDI 4301</div><h1>Integrated Module II</h1><div class="imdata"><span>'+ic('layers')+Q.length+' questions</span><span>'+ic('list')+Q.filter(q=>q.o).length+' MCQs</span><span>'+ic('pen')+Q.filter(q=>q.m).length+' SAQs</span></div></section>'+
- (s&&!s.finished?'<div class="card split imresume"><div><b>Continue practice</b><p class="muted">Question '+(s.at+1)+' of '+s.ids.length+'</p></div>'+b('resume','Resume '+ic('arrow'),'outline')+'</div>':'')+
- '<div class="grid"><section class="card stack"><div class="split">'+heading('filter','Build a session')+'<span class="imchip">'+a.length+' available</span></div>'+filters()+
- '<div class="split imsize"><label>Questions <select id="limit">'+options(['5','10','20','30','50','All'],limit)+'</select></label><label><input id="random" type="checkbox" '+(random?'checked':'')+'> Shuffle</label></div>'+
- b('start',ic('play')+' Start practice · '+(limit==='All'?a.length:Math.min(+limit,a.length)),'primary',hide(!a.length))+
- '<small>'+(!a.length?'No questions match these filters.':both(a)+' available'+(f.scope==='Practice'?' · Student-written practice sets':''))+'</small></section>'+
- '<div class="side"><section class="card stack"><div class="split">'+heading('chart','Your progress')+b('progress',ic('right'),'iconbtn','aria-label="See progress"')+'</div><div><div class="split"><span><strong>'+done+'</strong> <small>of '+Q.length+' reviewed</small></span><b class="active">'+(done&&done*100<Q.length?'&lt;1':Math.round(done*100/Q.length))+'%</b></div>'+bar(done,Q.length)+'</div><div class="split">'+b('focus:SAQ',ic('pen')+' SAQs only','link')+b('focus:Needs work','Needs work '+ic('right'),'link')+'</div></section>'+
- '<section class="card stack">'+heading('book','Short answers')+'<p class="muted">Write your answer, then reveal the marking scheme. Tick each point you covered. Paper totals are labelled, and the remaining marks are for practice.</p>'+b('info','Read the ICA guidance '+ic('right'),'link')+b('library',ic('book')+' Browse 10 course PDFs','outline')+'</section></div></div>'+
- '<section class="card stack impapers">'+heading('paper','Browse papers')+'<small>Full papers include standalone questions outside the six main cases.</small>'+'<div class="implist">'+papers.map(p=>{let z=Q.filter(q=>q.p===p);return b('paper:'+p,'<span>'+esc(P[p])+'<small>'+both(z)+'</small></span>'+ic('right'),'outline')}).join('')+'</div><small>ICA 2022 skips Q17 in the scan. Final 2022 contains 34 MCQs and 14 SAQs. Student recalls may have incomplete wording. Open the original page after answering to compare.</small></section>'
+ const a=pool(),s=user.s,n=limit==='All'?a.length:Math.min(+limit,a.length),hasFilter=f.state!=='All questions'||f.search||f.scope!=='All'||f.type!=='Both'||groupKeys.some(k=>f[k].length);
+ main.innerHTML=`<section class="hero">${artwork()}<div class="label">${ic('cap')} MEDI 4301</div>
+ <h1>Integrated <span>Module II</span></h1><div class="data">${b('browse',ic('layers')+questionCount(Q.length),'')}${b('library',ic('book')+units.length+' course files','')}</div></section>
+ ${s&&!s.finished?'<div class="card split resume"><div class="row"><span class="ico">'+ic('pen')+'</span><div><b>Practice in progress</b><div class="tiny">'+s.ids.filter(id=>s.data[id]?.done).length+' of '+s.ids.length+' answered</div></div></div>'+b('resume','Resume '+ic('arrow'),'outline')+'</div>':''}
+ <div class="grid home"><section class="card builder">
+ <div class="split">${heading('filter','New session')}${choose('type',types,'tabs')}</div>
+ <div class="field"><div class="legend">Exam type</div>${choose('scope',exams,'chooser examchoices')}</div>
+ <div class="pair chooseSource">
+ <div class="field chooseSubject"><div class="split"><label for="cases">Main cases</label><small role="status">${a.length} available</small></div>${picker('cases')}</div>
+ <div class="field"><label for="p">Papers</label>${picker('p')}</div>
+ <div class="field"><label for="r">Lectures</label>${picker('r')}</div></div>${chips()}
+ <div class="field"><div class="split"><div class="legend">Number of questions</div>${b('shuffle','Shuffle<i></i>','switch '+(random?'on':''),'role="switch" aria-checked="'+random+'"')}</div>
+ <div class="chooser">${['5','10','20','30','50','All'].map(v=>b('size:'+v,v,limit===v?'selected':'','aria-pressed="'+(limit===v)+'"')).join('')}</div></div>
+ <div class="split imreview">${selectBox('state','Filter by progress',states,f.state)}${hasFilter?b('clear',ic('repeat')+'Clear filters','link'):'<small>'+both(a)+'</small>'}</div>
+ ${b('start',n?'Start practice <span>·</span> '+questionCount(n)+ic('arrow'):'No questions match','primary wide launch',hide(!n))}
+ </section>
+ <aside class="side"><section class="card summary"><div class="split"><h2>Your progress</h2>${b('progress','View details'+ic('right'),'link')}</div>${stats()}${localNote()}</section>
+ <section class="card quickstart"><h2>Quick review</h2>
+ ${shortcut('mistake','red','Needs work',Q.filter(missed).length,'focus:Needs work')}
+ ${shortcut('save','gold','Saved items',user.saved.length,'saved')}
+ ${shortcut('pen','purple','Short answers',caseQuestions.filter(q=>q.m).length,'focus:SAQ')}
+ ${shortcut('book','green','Unanswered',Q.filter(q=>state(q)==='Unseen').length,'focus:Unseen')}</section></aside></div>
+ <details class="card impapers"><summary>Browse papers</summary><p>Full papers include standalone questions outside the six main cases.</p><div class="implist">${papers.map(p=>b('paper:'+p,'<span>'+esc(P[p])+'<small>'+both(Q.filter(q=>q.p===p))+'</small></span>'+ic('right'),'outline')).join('')}</div></details>
+ <details class="card impapers"><summary>About these questions and short answers</summary><p>Write your answer, reveal the marking scheme and tick each point you covered. Paper totals are labelled. Other marks are for practice.</p>${b('info','Read the ICA guidance '+ic('right'),'link')}<p>ICA 2022 skips Q17 in the scan. Final 2022 contains 34 MCQs and 14 SAQs. Student recalls may have incomplete wording. Open the original page after answering to compare.</p></details>`
 }
+let expanded=false;
+const tag=(s,c='')=>'<span class="tag '+c+'">'+esc(s)+'</span>';
+const meta=q=>'<div class="meta">'+tag(P[q.p],'purple')+'<span>'+esc(q.n)+'</span>'+tag(kind(q))+(caseName(q)?tag(caseName(q),'subject'):'')+'</div>';
+const bookmark=q=>b('save:'+q.id,ic('save',saved(q.id)),'iconbtn'+(saved(q.id)?' active':''),'aria-label="'+(saved(q.id)?'Unsave':'Save')+' question" aria-pressed="'+saved(q.id)+'"');
 function list(){
- const a=pool(),at=page*20;
- $('found').innerHTML='<div class="split"><b>'+a.length+(a.length===1?' question':' questions')+'</b>'+b('all','Practise selection '+ic('play'),'outline',hide(!a.length))+'</div>'+a.slice(at,at+20).map(q=>b('open:'+q.id,'<span><small>'+fullname(q)+' · '+kind(q)+(caseName(q)?' · '+esc(caseName(q)):'')+'</small>'+esc(q.q)+'<small>'+state(q)+(saved(q.id)?' · Saved':'')+'</small></span>'+ic('right'),'imline')).join('')+(a.length?'<div class="split">'+b('page:-1','Previous','outline',hide(!page))+'<small>Page '+(page+1)+' of '+Math.ceil(a.length/20)+'</small>'+b('page:1','Next','outline',hide(at+20>=a.length))+'</div>':'<p class="muted">No matches. '+(route==='saved'?'Use the bookmark on a question to save it.':'Try clearing your filters.')+'</p>')
+ const a=pool(),at=page*20,n=a.length;
+ $('selection').disabled=!n;
+ $('count').textContent= n+' of '+questionCount(route==='saved'?user.saved.length:Q.length);
+ $('found').innerHTML=a.slice(at,at+20).map(q=>{
+  const result=state(q);
+  return '<article class="card item"><div class="bankbody"><div class="split">'+meta(q)+bookmark(q)+'</div>'+b('open:'+q.id,esc(q.q),'stem')+
+  '<div class="row source-row">'+(q.r.length?b('sources:'+q.id,ic('slide')+q.r.length+' linked page'+(q.r.length===1?'':'s'),'source-link'):'')+(result==='Unseen'?'':tag(result,missed(q)?'bad':result==='Full marks'?'good':''))+'</div></div></article>'
+ }).join('')+(n>20?'<div class="row pager">'+b('page:-1',ic('left')+'Previous','outline',hide(!page))+'<div class="select"><select id="bankpage" aria-label="Go to page">'+Array.from({length:Math.ceil(n/20)},(_,i)=>'<option value="'+i+'" '+(i===page?'selected':'')+'>Page '+(i+1)+' / '+Math.ceil(n/20)+'</option>').join('')+'</select>'+ic('down')+'</div>'+b('page:1','Next'+ic('right'),'outline',hide(at+20>=n))+'</div>':n?'':'<div class="empty">'+ic('search')+'<h2>No matching questions</h2><p>'+(route==='saved'?'Use the bookmark on a question to save it.':'Try clearing your filters.')+'</p></div>');
+ if(n>20)$('bankpage').onchange=e=>{page=+e.target.value;list();window.scrollTo(0,0)}
 }
 function bank(){
- main.innerHTML='<div class="sectionhead"><h1>'+(route==='saved'?'Saved questions':'Question bank')+'</h1></div><div class="card stack"><input class="imfind" id="search" placeholder="Search cases, questions or options" aria-label="Search questions" type="search" value="'+esc(f.search)+'">'+filters()+'</div><div class="card stack impapers" id="found"></div>';list();
- $('search').oninput=e=>{f.search=e.target.value;page=0;$('casePicker').innerHTML=renderCases();list()}
+ const count=[f.scope!=='All',f.type!=='Both',f.p.length,f.r.length,f.state!=='All questions'].filter(Boolean).length;
+ main.innerHTML=`<div class="sectionhead"><div><h1>${route==='saved'?'Saved items':'Question bank'}</h1><p>${route==='saved'?'Questions saved on this device.':f.all?'All papers, including standalone questions.':'Browse six main cases. Full papers also include standalone questions.'}</p></div>
+ ${b('all',ic('play')+'Practice selection','primary','id="selection"')}</div>
+ <section class="card filterbox"><div class="controls"><label class="search">${ic('search')}<input type="search" id="search" aria-label="Search questions" placeholder="Search questions" value="${esc(f.search)}"></label>
+ ${picker('cases')}${b('expand',ic('filter')+'Filters'+(count?' ('+count+')':''),'outline showfilters','aria-expanded="'+expanded+'" aria-controls="filterrow"')}</div>
+ <div class="controls filterrow ${expanded?'expanded':''}" id="filterrow">${selectBox('scope','Exam type',exams,f.scope)}${picker('p')}${picker('r')}${selectBox('type','Question format',types,f.type)}${selectBox('state','Filter by progress',states,f.state)}</div>${chips()}</section>
+ <div class="split listcount"><span id="count" role="status"></span>${b('clear',ic('repeat')+'Clear filters','link')}</div><div id="found"></div>`;
+ list();$('search').oninput=e=>{f.search=e.target.value;page=0;list()};
+ for(const k of ['scope','type'])$(k).onchange=e=>{f[k]=e.target.value;if(k==='scope')f.p=[];page=0;bank();$(k).focus()}
 }
 function lectures(){
- main.innerHTML='<div class="sectionhead"><div><h1>Lectures & readings</h1><p>Browse 10 complete Integrated PDFs and the pages linked to questions across all four courses.</p></div></div><section class="card stack"><input type="search" id="search" class="imfind" placeholder="Search teaching materials" aria-label="Search teaching materials"><div id="lect"></div></section>';
- function show(){let html='';for(let i of units){
-  if(!title(i).toLowerCase().includes($('search').value.toLowerCase()))continue;
-  let a=Q.filter(q=>q.r.some(r=>r.startsWith(i+'.'))),refs=unique(a.flatMap(q=>q.r).filter(r=>r.startsWith(i+'.'))).sort((x,y)=>+x.split('.')[1]-y.split('.')[1]);
-  const complete=fullBook(i);
-  html+='<div class="split imlecture"><div><small>'+course(i)+' · '+(complete?allPages(i).length+' pages · Complete PDF':refs.length+' linked page'+(refs.length===1?'':'s'))+'</small><h3>'+esc(D[i])+'</h3></div><div class="row">'+(complete?b('full:'+i,'Open PDF','link'):'')+(refs.length?b('docs:'+i,complete?'Linked pages':'View pages','link')+b('lec:'+i,a.length+(a.length===1?' question':' questions'),'outline'):'<small>Reading only</small>')+'</div></div>'
- }$('lect').innerHTML=html||'No matching materials.'}
+ const categories=['All files','Complete PDFs','Linked pages'];let selected=0;
+ main.innerHTML='<div class="sectionhead"><div><h1>Lectures</h1><p>Browse 10 complete Integrated PDFs and linked pages from all four courses.</p></div></div><div class="library imlibrary"><div class="tabs">'+categories.map((c,i)=>'<button type="button" aria-pressed="'+(!i)+'" class="'+(i?'':'selected')+'">'+c+'</button>').join('')+'</div><label class="search">'+ic('search')+'<input type="search" id="search" placeholder="Search teaching materials" aria-label="Search lectures"></label></div><p class="listcount" id="filecount" role="status"></p><div class="papers" id="lect"></div>';
+ let observer;
+ function show(){
+  observer?.disconnect();let count=0,html='';
+  for(const i of units){
+   const complete=fullBook(i);
+   if(!title(i).toLowerCase().includes($('search').value.toLowerCase())||(selected===1&&!complete)||(selected===2&&complete))continue;
+   const a=Q.filter(q=>q.r.some(r=>r.startsWith(i+'.'))),links=unique(a.flatMap(q=>q.r).filter(r=>r.startsWith(i+'.'))).sort((x,y)=>+x.split('.')[1]-y.split('.')[1]);
+   if(!complete&&!links.length)continue;
+   const id=complete?allPages(i)[0]:links[0],open=(complete?'full:':'docs:')+i;
+   count++;
+   html+='<article class="card paper">'+b(open,'<span class="imcover" data-src="'+id+'">'+ic('book')+'</span>','cover','aria-label="Open '+esc(D[i])+'"')+
+   '<div class="meta">'+tag(course(i),'purple')+(complete?allPages(i).length+' pages · Complete PDF':links.length+' linked page'+(links.length===1?'':'s'))+'</div><h3>'+esc(D[i])+'</h3><div class="split">'+b(open,(complete?'Open PDF':'View pages')+ic('arrow'),'link')+(a.length?b('lec:'+i,questionCount(a.length),'outline'):'<small>Reading only</small>')+'</div>'+(complete&&links.length?b('docs:'+i,'Linked pages','link'):'')+'</article>'
+  }
+  $('filecount').textContent=count+' matching file'+(count===1?'':'s');
+  $('lect').innerHTML=html||'<div class="empty">No matching materials.</div>';
+  observer=new IntersectionObserver(entries=>entries.forEach(async entry=>{
+    if(!entry.isIntersecting)return;
+    const box=entry.target,id=box.dataset.src,[u,n]=id.split('.');
+    observer.unobserve(box);
+    const img=new Image();img.alt='';img.onload=()=>box.replaceChildren(img);
+    if(+u>=100)img.src=externalSlide(+u,n);
+    else if(fullBook(u)){try{img.src=await readSlide(id)}catch{}}
+    else if(localPages?.[id])img.src='data:image/webp;base64,'+localPages[id];
+    else box.append('Local file')
+  }));
+  $('lect').querySelectorAll('[data-src]').forEach(x=>observer.observe(x))
+ }
+ const tabs=[...main.querySelectorAll('.imlibrary button')];
+ tabs.forEach((el,i)=>el.onclick=()=>{selected=i;tabs.forEach(t=>{t.classList.toggle('selected',t===el);t.setAttribute('aria-pressed',t===el)});show()});
  $('search').oninput=show;show()
+}
+function externalSlide(u,n){
+ const [prefix,offset]=u>=400?['nutrition/',400]:u>=200?['uro/',200]:['',100];
+ return prefix+'pages/'+(u-offset)+'-'+n+'.webp'
 }
 function refs(q){
  const groups=unique(q.r.map(r=>r.split('.')[0]));
- return '<section class="stack imrefs"><h3>Supporting material</h3>'+groups.map(u=>{
+ return '<section class="card stack sources imrefs">'+heading('book','Study sources')+'<small>Supporting material</small>'+groups.map(u=>{
   let links=q.r.filter(r=>r.startsWith(u+'.'));
   const note=fullBook(u)?' · Slides & notes':Number(u)<50&&!localPages?' · Local file':'';
   return '<div class="imgroup"><div><small>'+course(u)+note+'</small><h3>'+esc(D[u])+'</h3></div><div class="row">'+links.map(r=>b('view:'+q.r.indexOf(r),'Page '+r.split('.')[1],'imref','aria-label="'+esc(D[u])+' page '+r.split('.')[1]+'"')).join('')+'</div></div>'
  }).join('')+(q.r.length?'':'<small>No matching teaching slide identified. Use the paper and any additional reading below.</small>')+
  (q.links||[]).map((url,i)=>'<a class="imsource" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+ic('book')+'<span><small>Additional reading '+(i+1)+'</small>'+esc(new URL(url).hostname.replace(/^www\./,''))+'</span>↗</a>').join('')+
- b('original',ic('paper')+'<span><small>Original paper · Page '+q.page+(localPages?'':' · Local file')+'</small>'+esc(P[q.p])+'</span>'+ic('right'),'imsource')+'</section>'
+ b('original',ic('paper')+'<span><small>Original paper · Page '+q.page+(localPages?'':' · Local file')+'</small>'+esc(P[q.p])+'</span>'+ic('right'),'imsource')+b('returnquestion','Back to question','link phone')+'</section>'
 }
 function scheme(q,z){
  let unit=q.marks/q.m.length;
@@ -228,24 +317,27 @@ const current=()=>by[user.s.ids[user.s.at]],record=()=>user.s.data[current().id]
 const accepted=q=>q.accepted||[q.a];
 const correct=(q,z)=>accepted(q).includes(z.pick);
 function mcq(q,z){
- return '<div class="imopts">'+q.o.map((o,i)=>{
-  let result=z.done&&!q.unscored?(accepted(q).includes(i)?' good':z.pick===i?' bad':''):z.pick===i?' chosen':'';
-  return b('opt:'+i,'<b>'+letter(i)+'</b><span>'+esc(o)+'</span>'+(z.pick===i?ic('check'):''),'imopt'+result,hide(z.done)+' aria-pressed="'+(z.pick===i)+'"')
- }).join('')+'</div>'+(z.done?'<section class="imfeedback"><h3 class="'+(q.unscored?'':correct(q,z)?'positive':'negative')+'">'+(q.unscored?'Review only':(correct(q,z)?'Correct':'Incorrect')+' · '+accepted(q).map(i=>letter(i)+'. '+esc(q.o[i])).join(' or '))+'</h3><p>'+esc(q.x)+'</p></section>':b('check',q.unscored?'Show explanation':'Check answer','primary',hide(z.pick==null&&!q.unscored)))
+ return '<div>'+q.o.map((o,i)=>{
+  const marked=z.done&&!q.unscored,right=accepted(q).includes(i),picked=z.pick===i;
+  return b('opt:'+i,'<span class="letter">'+letter(i)+'</span><span>'+esc(o)+'</span>'+(marked&&(right||picked)?ic(right?'check':'x'):''),'answer '+(marked?right?'good':picked?'bad':'':picked?'pick':''),hide(z.done)+' aria-pressed="'+picked+'"')
+ }).join('')+'</div>'+(z.done?'<section class="feedback" role="status"><div class="split"><b class="'+(q.unscored?'':correct(q,z)?'good':'bad')+'">'+(q.unscored?'Review only':correct(q,z)?'Correct':'Incorrect')+'</b></div>'+(q.unscored?'':'<p><b>'+accepted(q).map(i=>letter(i)+'. '+esc(q.o[i])).join(' or ')+'</b></p>')+'<p>'+esc(q.x)+'</p></section>':'')
 }
 function session(){
- let s=user.s,q=current(),z=record(),shown=z.done||z.reveal,marked=s.ids.filter(id=>s.data[id]?.done).length;
- main.innerHTML='<div class="split imtop">'+b('exit',ic('back')+' Leave session','link')+'<small>Question '+(s.at+1)+' of '+s.ids.length+'</small>'+b('finish','End session','link')+'</div>'+bar(s.at+1,s.ids.length)+
- '<div class="impractice"><section class="card stack"><div class="split"><div class="row"><span class="imchip">'+kind(q)+'</span><small>'+fullname(q)+'</small></div>'+b('save',ic('save',saved(q.id)),'iconbtn'+(saved(q.id)?' active':''),'aria-label="Bookmark question" aria-pressed="'+saved(q.id)+'"')+'</div>'+
- (q.note||q.unscored?'<small class="imnote">'+esc(q.note||'Review only · Uncertain question or key')+'</small>':'')+
- (q.c?'<div class="imcase">'+esc(q.c)+'</div>':'')+'<h2 class="imprompt">'+esc(q.q)+'</h2>'+
- (q.m?'<label class="stack"><span class="split"><b>Your answer</b><small>'+markLabel(q.marks)+(q.printed?' · Paper total':' · Practice')+'</small></span><textarea id="answer" rows="6" placeholder="Write your key points here…" '+(shown?'readonly':'')+'>'+esc(z.text)+'</textarea></label>'+
- (shown?scheme(q,z):b('reveal',ic('list')+' Reveal marking scheme','primary')):mcq(q,z))+
- (shown?refs(q)+b('redo',ic('repeat')+' Try again','link'):'')+
- '<div class="split imfoot">'+b('move:-1',ic('left')+' Previous','outline',hide(!s.at))+b('move:1',s.at===s.ids.length-1?'Review session':(z.done||z.ticks?.length?'Next':'Skip')+ic('right'),'primary')+'</div></section>'+
- '<aside class="card stack"><div class="split"><h3>Session</h3><small>'+marked+' / '+s.ids.length+' marked</small></div><div class="imnums">'+s.ids.map((id,i)=>{
- let v=s.data[id];return b('jump:'+i,''+(i+1),'imnum'+(s.at===i?' here':'')+(v?.done?v.score===null?' neutral':v.score===max(by[id])?' good':' bad':''),'aria-label="Question '+(i+1)+'"')
- }).join('')+'</div><small>'+(lost?'Storage unavailable. Keep this tab open.':'Answers and progress saved on this device.')+'</small></aside></div>';
+ const s=user.s,q=current(),z=record(),shown=z.done||z.reveal,last=s.at===s.ids.length-1,marked=s.ids.filter(id=>s.data[id]?.done).length;
+ const next=b('move:1',last?'Review session':'Next question','primary');
+ const action=shown?next:q.m?b('reveal','Reveal marking scheme','primary'):b('check',q.unscored?'Review source':'Check answer','primary',hide(z.pick==null&&!q.unscored));
+ main.innerHTML=`<div class="split sessionbar"><div class="row">${b('exit',ic('back')+'Save & exit','link')}<span class="muted">Practice</span></div><div class="row">${shown?b('sourcejump',ic('book')+'Sources','link phone'):''}<b>${s.at+1} / ${s.ids.length}</b></div></div>
+ <div class="grid quiz"><section class="card question"><div class="split">${meta(q)}${bookmark(q)}</div>
+ ${q.note||q.unscored?'<p class="imnote">'+esc(q.note||'Review only · Uncertain question or key')+'</p>':''}
+ ${q.c?'<div class="imcase">'+esc(q.c)+'</div>':''}<h2 class="imprompt">${esc(q.q)}</h2>
+ ${q.m?'<label class="stack"><span class="split"><b>Your answer</b><small>'+markLabel(q.marks)+(q.printed?' · Paper total':' · Practice')+'</small></span><textarea id="answer" rows="6" placeholder="Write your key points here…" '+(shown?'readonly':'')+'>'+esc(z.text)+'</textarea></label>'+(shown?scheme(q,z):''):mcq(q,z)}
+ <hr><div class="split qactions">${b('move:-1','Previous','outline',hide(!s.at))}<div class="row">${shown?b('redo','Try again','link'):b('move:1',last?'Finish':'Skip','link')}${action}</div></div></section>
+ <aside class="side"><div class="card"><div class="split"><h2>Questions</h2><small>${marked} marked</small></div><div class="slim"><i style="width:${100*marked/s.ids.length}%"></i></div>
+ <div class="matrix">${s.ids.map((id,i)=>{
+ const v=s.data[id],state=v?.done?v.score===null?'done':v.score===max(by[id])?'good':'bad':v?.pick!=null||v?.text||v?.reveal?'done':'';
+ return b('jump:'+i,''+(i+1),(s.at===i?'here ':'')+state,'aria-label="Question '+(i+1)+'" '+(s.at===i?'aria-current="step"':''))
+ }).join('')}</div>${b('finish','Finish session','outline wide finish')}</div>
+ ${shown?refs(q):'<section class="card stack sources">'+heading('book','Study sources')+'<p class="muted">Supporting material and the original paper appear when you '+(q.m?'reveal the marking scheme.':'check your answer.')+'</p></section>'}</aside></div>`;
  let answer=$('answer');if(answer)answer.oninput=()=>{z.text=answer.value;write()};
  const here=main.querySelector('.here');here.parentElement.scrollTop=Math.max(0,here.offsetTop-110)
 }
@@ -264,14 +356,26 @@ function launch(a,at=0){
  if(user.s&&!user.s.finished&&Object.keys(user.s.data).some(id=>{const z=user.s.data[id];return z.done||z.reveal||z.text||z.pick!=null})&&!confirm('Start a new session? Your marked scores and bookmarks will stay. This replaces the current session and its draft answers.'))return;
  origin=route;user.s={ids:a.map(q=>q.id),at,data:{},finished:false};write();go('session')
 }
+let progressKey='cases',onlyActive=false;
+function dashboard(){
+ const items=groups[progressKey],names={cases:'Main cases',p:'Papers',r:'Lectures'};
+ const done=Q.filter(q=>user.results[q.id]&&!q.unscored);
+ let rows='';
+ for(const i of items){
+  const a=Q.filter(q=>progressKey==='cases'?caseOf.get(q.id)===i:progressKey==='p'?q.p===i:q.r.some(r=>r.startsWith(i+'.')));
+  const marked=a.filter(q=>user.results[q.id]),scored=marked.filter(q=>!q.unscored);
+  if(onlyActive&&(!marked.length||marked.length===a.length))continue;
+  rows+='<div class="lecturestat"><hr><div class="split"><b>'+esc(optionName(progressKey,i))+'</b><small>'+marked.length+' / '+a.length+'</small></div><div class="slim"><i style="width:'+100*marked.length/a.length+'%"></i></div><div class="split"><small>'+(scored.length?sum(scored.map(q=>user.results[q.id].score))+' / '+sum(scored.map(max))+' marks':'No score yet')+'</small>'+b(({cases:'browseCase',p:'paper',r:'lec'})[progressKey]+':'+i,'Questions','link')+'</div></div>'
+ }
+ main.innerHTML=`<div class="sectionhead"><div><h1>Your progress</h1><p>Your latest results on this device</p></div>${b('focus:Needs work','Review mistakes','outline')}</div>
+ <div class="grid dashboard"><div class="card"><div class="split improgress"><div class="tabs progressTabs">${groupKeys.map(k=>b('group:'+k,names[k],progressKey===k?'selected':'','aria-pressed="'+(progressKey===k)+'"')).join('')}</div>${b('underway',onlyActive?'Show all':'In progress only','link','aria-pressed="'+onlyActive+'"')}</div>${rows||'<p class="tiny">Nothing in progress.</p>'}</div>
+ <aside class="side"><div class="card"><h2>Written questions</h2>${stats()}<hr>${b('focus:Unseen','Practice unanswered','link')}</div><div class="card stack"><h2>Marks</h2><b>${sum(done.map(q=>user.results[q.id].score))} / ${sum(done.map(max))} marks</b><p class="muted">Marks include partial credit for short answers. Accuracy counts fully correct answers. Review-only questions are excluded from both.</p></div></aside></div>`
+}
 function progress(inSession=false){
- const s=user.s,res=inSession?s.data:user.results,qs=inSession?s.ids.map(id=>by[id]):Q;
- const done=qs.filter(q=>inSession?res[q.id]?.done:!!res[q.id]),scored=done.filter(q=>!q.unscored),got=sum(scored.map(q=>res[q.id].score)),total=sum(scored.map(max)),miss=qs.filter(q=>!res[q.id]||inSession&&!res[q.id].done),wrong=scored.filter(q=>res[q.id].score<max(q));
- main.innerHTML='<div class="sectionhead"><h1>'+(inSession?'Session review':'Your progress')+'</h1></div><div class="card stack"><div class="split"><h2>'+done.length+' of '+qs.length+' reviewed</h2><b class="active">'+got+' / '+total+' marks</b></div>'+bar(done.length,qs.length)+'<small>Scores include marked attempts only. '+(done.length-scored.length)+' review-only questions excluded. '+(inSession?'':'Your latest result for each question is saved on this device.')+'</small><div class="row">'+
- (inSession?(miss.length?b('jump:'+qs.indexOf(miss[0]),'Continue unanswered','outline'):'')+b('complete','Finish session','primary'):b('focus:Needs work','Practise missed questions','primary',hide(!wrong.length))+b('focus:Unseen','Unseen questions','outline',hide(!miss.length)))+'</div></div>'+
- (inSession?'':caseProgress())+'<div class="card stack impapers">'+(inSession?qs.map((q,i)=>b('jump:'+i,'<span><small>'+fullname(q)+' · '+(res[q.id]?.done?q.unscored?'Reviewed':res[q.id].score+' / '+max(q):'Unmarked')+'</small>'+esc(q.q)+'</span>'+ic('right'),'imline')).join(''):heading('paper','Papers')+papers.map(p=>{
- const a=qs.filter(q=>q.p===p),z=done.filter(q=>q.p===p);return '<div><div class="split">'+b('paper:'+p,esc(P[p]),'link')+'<small>'+z.length+' / '+a.length+'</small></div>'+bar(z.length,a.length)+'</div>'
- }).join(''))+'</div>'
+ if(!inSession)return dashboard();
+ const s=user.s,res=s.data,qs=s.ids.map(id=>by[id]),done=qs.filter(q=>res[q.id]?.done),scored=done.filter(q=>!q.unscored),miss=qs.filter(q=>!res[q.id]?.done);
+ main.innerHTML='<div class="sectionhead"><h1>Session review</h1></div><div class="card stack"><div class="split"><h2>'+done.length+' of '+qs.length+' reviewed</h2><b class="active">'+sum(scored.map(q=>res[q.id].score))+' / '+sum(scored.map(max))+' marks</b></div>'+bar(done.length,qs.length)+'<small>Scores include marked attempts only. '+(done.length-scored.length)+' review-only questions excluded.</small><div class="row">'+
+ (miss.length?b('jump:'+qs.indexOf(miss[0]),'Continue unanswered','outline'):'')+b('complete','Finish session','primary')+'</div></div><div class="card stack impapers">'+qs.map((q,i)=>b('jump:'+i,'<span><small>'+fullname(q)+' · '+(res[q.id]?.done?q.unscored?'Reviewed':res[q.id].score+' / '+max(q):'Unmarked')+'</small>'+esc(q.q)+'</span>'+ic('right'),'imline')).join('')+'</div>'
 }
 let gallery=[],slide=0,localPages=null;
 let backRefs=null;
@@ -288,7 +392,7 @@ function showPage(){
  const box=$('surface'),img=new Image();img.alt=caption+' · Page '+n;
  img.onclick=()=>box.classList.toggle('zoom');
  img.onerror=()=>{box.textContent='Page unavailable. See '+caption+', page '+n+'.'};
- if(+u>=100){let [prefix,offset]=+u>=400?['nutrition/',400]:+u>=200?['uro/',200]:['',100];img.src=prefix+'pages/'+(+u-offset)+'-'+n+'.webp';box.append(img);return}
+ if(+u>=100){img.src=externalSlide(+u,n);box.append(img);return}
  if(fullBook(u)){
   const all=allPages(u);
   const header=viewer.querySelector('h3');
@@ -311,11 +415,10 @@ function showPage(){
 function draw(){
  route=location.hash.slice(1)||'study';
  if(!['bank','lectures','progress','session','results','saved','study'].includes(route)||['session','results'].includes(route)&&!user.s)route='study';
+ if(route==='study'){f.all=false;f.review=false}
  if(route==='session'&&user.s.finished)route='results';
  if(['saved','bank'].includes(route)&&page*20>=pool().length)page=0;
  header();({study,bank,lectures,saved:bank,session,results:()=>progress(true),progress:()=>progress()})[route]();
- if($('limit'))$('limit').onchange=e=>limit=e.target.value;
- if($('random'))$('random').onchange=e=>random=e.target.checked;
  if($('state'))$('state').onchange=e=>{f.state=e.target.value;page=0;draw()}
 }
 function routeChange(){if(viewer.open)viewer.close();$('subjectDialog').close();draw();window.scrollTo(0,0)}
@@ -330,8 +433,6 @@ document.addEventListener('change',e=>{
  z.ticks=e.target.checked?[...z.ticks,v]:z.ticks.filter(i=>i!==v);
  $('score').textContent=(z.ticks.length*q.marks/q.m.length)+' / '+q.marks;
  if(z.done)commit();else write();
- const next=main.querySelector('[data-do="move:1"]');
- if(next&&user.s.at!==user.s.ids.length-1)next.innerHTML=(z.done||z.ticks.length?'Next':'Skip')+ic('right')
 });
 document.addEventListener('keydown',e=>{
  if(!viewer.open||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
@@ -358,11 +459,17 @@ document.addEventListener('click',e=>{
  case 'retry':showPage();break;
  case 'backrefs':showPages(backRefs.gallery,backRefs.slide);break;
  case 'docs':showPages(unique(Q.flatMap(q=>q.r).filter(r=>r.startsWith(v+'.'))).sort((x,y)=>+x.split('.')[1]-y.split('.')[1]));break;
- case 'case':{
-  const i=Number(v);
-  f.cases=f.cases.includes(i)?f.cases.filter(j=>j!==i):[...f.cases,i];
-  page=0;draw();break
- }
+ case 'sources':showPages(by[v].r);break;
+ case 'sourcejump':main.querySelector('.sources').scrollIntoView();break;
+ case 'returnquestion':main.querySelector('.question').scrollIntoView();break;
+ case 'expand':expanded=!expanded;bank();break;
+ case 'group':progressKey=v;dashboard();break;
+ case 'underway':onlyActive=!onlyActive;dashboard();break;
+ case 'shuffle':random=!random;study();break;
+ case 'size':limit=v;study();break;
+ case 'remove':if(v==='all'){groupKeys.forEach(k=>f[k]=[]);f.search=''}else if(v==='search')f.search='';else f[v].splice(+w,1);page=0;draw();break;
+ case 'saved':reset();go('saved');break;
+ case 'browse':reset();f.all=true;go('bank');break;
  case 'browseCase':reset();f.cases=[+v];go('bank');break;
  case 'set':f[v]=w;if(v==='scope')f.p=[];page=0;draw();break;
  case 'pick':pick(v);break;
@@ -382,7 +489,11 @@ document.addEventListener('click',e=>{
  case 'check':commit();session();break;
  case 'reveal':record().reveal=true;refresh();main.querySelector('.imfeedback').scrollIntoView({block:'nearest'});break;
  case 'grade':commit();session();break;
- case 'save':{let id=current().id;user.saved=saved(id)?user.saved.filter(x=>x!==id):[...user.saved,id];write();header();el.innerHTML=ic('save',saved(id));el.classList.toggle('active',saved(id));el.setAttribute('aria-pressed',saved(id));break}
+ case 'save':{
+  user.saved=saved(v)?user.saved.filter(x=>x!==v):[...user.saved,v];write();header();
+  if(route==='session'){el.outerHTML=bookmark(by[v])}else draw();
+  break
+ }
  case 'redo':delete s.data[current().id];refresh();window.scrollTo(0,0);break;
  case 'move':advance(s.at+Number(v));break;
  case 'jump':s.finished=false;advance(+v);break;
