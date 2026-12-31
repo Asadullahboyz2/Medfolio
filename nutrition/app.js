@@ -51,8 +51,8 @@ let user={saved:[],results:{},log:[],night:false},cfg={exam:'All exams',doc:[],l
 const filter=()=>({exam:'All exams',doc:[],lec:[],subjects:[],state:'',text:''});
 let f=filter(),noticeTimer,bankOrigin=null;
 function notify(s){$('toast').textContent=s;$('toast').className='show';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('toast').className='',3600)}
-try{Object.assign(user,JSON.parse(localStorage.getItem(key)||'{}'))}catch{unavailable=true}
-function save(){try{localStorage.setItem(key,JSON.stringify(user))}catch{unavailable=true;notify('Storage is unavailable. Keep this tab open to retain progress.')}}
+try{Object.assign(user,JSON.parse(window.MedfolioStorage.getItem(key)||'{}'))}catch{unavailable=true}
+function save(){try{window.MedfolioStorage.setItem(key,JSON.stringify(user))}catch{unavailable=true;notify('Storage is unavailable. Keep this tab open to retain progress.')}}
 function header(){
  const n=user.saved.length;
  const section=['mock','answers'].includes(route)?'mocks':['session','results','review'].includes(route)?'study':route==='question'?'bank':route;
@@ -624,6 +624,7 @@ document.addEventListener('click',ev=>{
  else go(a)
 });
 window.addEventListener('keydown',e=>{
+ if(document.querySelector('.mf-account-dialog[open]'))return;
  if($('subjectDialog').open||e.target.matches('input,select,textarea')||e.ctrlKey||e.metaKey||e.altKey)return;
  if(viewer.open){if(viewDoc!=null&&['ArrowLeft','ArrowRight'].includes(e.key))stepView((e.key==='ArrowLeft'?-1:1));return}
  if((route==='bank'||route==='lectures'||route==='saved')&&e.key==='/'&&$('search')){e.preventDefault();$('search').focus();return}

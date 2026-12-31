@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' https://www.gstatic.com https://apis.google.com https://www.google.com https://www.recaptcha.net; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Medfolio · Clinical Nutrition</title>
 <meta name="theme-color" content="#6041cb">
@@ -10,7 +11,6 @@
 <link rel="preload" href="fonts/Fraunces.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="style.css?v=topics12">
 <link rel="stylesheet" href="spot.css?v=topics12">
-<script>try{if(JSON.parse(localStorage.getItem('mf:medi4305:v1'))?.night)document.documentElement.classList.add('dark')}catch{}</script>
 <link rel="stylesheet" href="courses.css?v=im2">
 <link rel="stylesheet" href="paper.css?v=4">
 <style>
@@ -51,9 +51,10 @@
 .pastmock .primary{grid-column:2;grid-row:3/5;align-self:center}
 }
 </style>
+<link rel="stylesheet" href="accounts/account.css?v=1">
 </head>
 <body class="uro nutrition">
-<a href="#main" class="skip" onclick="event.preventDefault();document.getElementById('main').focus()">Skip to content</a>
+<a href="#main" class="skip">Skip to content</a>
 <header><div class="wrap top">
 <a class="brand" href="#study"><img src="logo.svg?v=topics1" width="39" height="39" alt="">Medfolio</a>
 <nav id="nav" aria-label="Course"></nav>
@@ -62,6 +63,7 @@
 <main class="wrap" id="main" tabindex="-1"><div class="loading">Opening your course…</div></main>
 <dialog id="subjectDialog" aria-labelledby="subjectTitle"></dialog>
 <dialog id="viewer" aria-label="Medfolio"></dialog><div id="toast" role="status"></div>
-<script defer src="nutrition/app.js?v=nutrition9"></script>
+<script type="application/medfolio-script" data-medfolio-src="nutrition/app.js?v=nutrition9"></script>
+<script type="module" src="accounts/bootstrap.mjs?v=1"></script>
 </body>
 </html>

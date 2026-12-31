@@ -2,7 +2,7 @@
 const mockExam = (() => {
   const storeKey = i => 'mf:medi4304:mock-v1:'+i;
   const states = mockPapers.map((_,i)=>{
-    try { return JSON.parse(localStorage.getItem(storeKey(i)))||{} } catch { return {} }
+    try { return JSON.parse(window.MedfolioStorage.getItem(storeKey(i)))||{} } catch { return {} }
   });
   let paper, questions, state, attempt, mode, position, filter, lost=false;
   const letters = 'ABCDE';
@@ -14,7 +14,7 @@ const mockExam = (() => {
   const control = (text,cmd,cl='outline',attr='')=>'<button type="button" class="'+cl+'" data-mock="'+cmd+'" '+attr+'>'+text+'</button>';
   const toPaper = i => control(name(i)+ic('right'),'open:'+i);
   function saveState(){
-    try{ localStorage.setItem(storeKey(paper),JSON.stringify(state)) }
+    try{ window.MedfolioStorage.setItem(storeKey(paper),JSON.stringify(state)) }
     catch{lost=true; notify('Device storage unavailable. Keep this tab open.')}
   }
   const percent = a => Math.round(100*a.score/questions.length)+'%';

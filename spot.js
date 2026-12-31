@@ -1,8 +1,8 @@
 'use strict';
 const spotKey='mf:medi4303:spot:v1', indexSpot=Object.fromEntries(stations.map(x=>[x.id,x]));
 let spot={seen:{},star:[],last:'',set:[]}, spotFilter=newSpotFilter(), spotNow=null;
-try{Object.assign(spot,JSON.parse(localStorage.getItem(spotKey)||'{}'))}catch{}
-function saveSpot(){try{localStorage.setItem(spotKey,JSON.stringify(spot))}catch{notify('Storage unavailable. Progress will last only in this tab.')}}
+try{Object.assign(spot,JSON.parse(window.MedfolioStorage.getItem(spotKey)||'{}'))}catch{}
+function saveSpot(){try{window.MedfolioStorage.setItem(spotKey,JSON.stringify(spot))}catch{notify('Storage unavailable. Progress will last only in this tab.')}}
 const sb=(label,command,cls='outline',attr='')=>`<button class="${cls}" data-s="${command}" ${attr}>${label}</button>`;
 const spotName=x=>x.num?'Q'+x.num:'p. '+x.page;
 // Keep earlier self-reviews available without treating them as graded attempts.

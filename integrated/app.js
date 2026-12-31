@@ -81,7 +81,7 @@ const caseName=q=>mainCases[caseOf.get(q.id)]||'';
 const caseQuestions=Q.filter(q=>caseOf.has(q.id));
 
 let user={saved:[],results:{},night:false,s:null},lost=false;
-try{Object.assign(user,JSON.parse(localStorage.getItem(key)||'{}'))}catch{lost=true}
+try{Object.assign(user,JSON.parse(window.MedfolioStorage.getItem(key)||'{}'))}catch{lost=true}
 const init=()=>({scope:'All',type:'Both',p:[],cases:[],r:[],state:'All questions',search:''});
 let f=init(),limit='10',random=true,route,page=0,origin='study';
 const b=(action,label,cls='outline',extra='')=>'<button type="button" data-do="'+esc(action)+'" class="'+cls+'" '+extra+'>'+label+'</button>';
@@ -120,7 +120,7 @@ if(user.schemeVersion!==2){
  }
  user.schemeVersion=2;write()
 }
-function write(){try{localStorage.setItem(key,JSON.stringify(user));lost=false}catch{lost=true;$('toast').textContent='Storage unavailable. Keep this tab open to retain your answers.';$('toast').className='show'}}
+function write(){try{window.MedfolioStorage.setItem(key,JSON.stringify(user));lost=false}catch{lost=true;$('toast').textContent='Storage unavailable. Keep this tab open to retain your answers.';$('toast').className='show'}}
 function header(){
  document.documentElement.classList.toggle('dark',user.night);
  $('theme').innerHTML=ic(user.night?'sun':'moon');
@@ -435,6 +435,7 @@ document.addEventListener('change',e=>{
  if(z.done)commit();else write();
 });
 document.addEventListener('keydown',e=>{
+ if(document.querySelector('.mf-account-dialog[open]'))return;
  if(!viewer.open||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
  if((e.key==='ArrowRight'&&slide+1<gallery.length)||(e.key==='ArrowLeft'&&slide>0)){
   e.preventDefault();slide+=e.key==='ArrowRight'?1:-1;showPage()
