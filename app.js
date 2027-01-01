@@ -74,11 +74,15 @@ function router(){
  if(viewer.open)viewer.close();
  if($('subjectDialog').open)$('subjectDialog').close();
  clearInterval(timer);
- const [page,id]=location.hash.slice(1).split('/');
+ const [page,id,ids]=location.hash.slice(1).split('/');
  const comingBack=route==='question'&&bankOrigin&&bankOrigin.url===location.hash;
  if(page!=='question'&&!comingBack)bankOrigin=null;
  route=page||'study';header();
- if(id&&['study','bank'].includes(route)){
+ if(route==='bank'&&id==='lecture'&&!comingBack){
+  const valid=sortedLectures().map(String);
+  f=filter();bankPage=0;
+  f.lec=[...new Set((ids||'').split(',').filter(x=>valid.includes(x)))];
+ }else if(id&&['study','bank'].includes(route)){
   const subject=subjectNames().find(name=>encodeURIComponent(name)===id);
   if(subject){
    if(route==='bank'){f=filter();bankPage=0;bankOrigin=null}
@@ -102,9 +106,60 @@ function router(){
  window.scrollTo(0,comingBack?bankOrigin.offset:0);
  if(comingBack){main.querySelector('[data-a="q:'+bankOrigin.id+'"]')?.focus({preventScroll:true});bankOrigin=null}
 }
-const type=q=>q.doc<65?'Final':q.doc===76?'ICA review':q.doc<72||q.doc===77?'ICA 1':'ICA 2';
+// Alimentary only. Keep original paper IDs, stems and keys intact.
+function alimentarySources(){
+ const papers=new Map(Q.map(q=>[q.id,q]));
+ function add(ids,i,p,detail){
+  for(const id of ids.split(' ')){
+   const q=papers.get(id);
+   if(!q||(q.lec===i&&q.slide===p)||q.extra?.some(([d,n])=>i===d&&n===p))continue;
+   (q.extra??=[]).push(detail?[i,p,detail]:[i,p])
+  }
+ }
+ add('55.21 57.21 59.67 63.5',45,12,'Secretory diarrhea and VIPoma');
+ add('61.14 62.25 63.15 74.43 78.5',45,12,'Osmotic laxatives');
+ add('79.16',45,9,'Fasting response');
+ add('72.24',45,28,'Colonic fermentation');
+ add('73.20 78.4 79.12',45,34,'Hydrogen breath test');
+ add('55.68 57.66 73.7',45,42,'IBS features and red flags');
+ add('55.68 57.66 73.7',45,40,'Stress and the gut–brain axis');
+ add('61.5 62.5 73.3',40,12,'Loperamide');
+ add('74.36',40,13,'Diphenoxylate');
+ add('58.14 76.6',40,12,'Background on loperamide');
+ add('60.43',40,16,'Background on bismuth subsalicylate');
+ // T10 quick checks and team challenge, with the question slide separate from the explanation.
+ const tutorial=[
+  {"page": 24, "s": "Salim stopped eating bread 6 weeks ago and feels better. His celiac antibody test is now normal.  What will be the next step?", "o": ["Reassure him: celiac disease is excluded", "Start a lifelong gluten-free diet now", "Reintroduce gluten, then repeat the tests", "Order an IgG food-intolerance panel", "Arrange a hydrogen breath test"], "ans": 2, "slide": 21, "extra": [], "ex": "The antibody test can be falsely normal after six weeks without gluten. The tutorial describes testing while eating gluten."},
+  {"page": 35, "s": "H₂ rose from 8 to 62 ppm, with cramps during the test. Best interpretation?", "o": ["Lactose malabsorption with intolerance", "Normal test: no malabsorption", "Diagnostic of celiac disease", "Confirms cow's milk protein allergy"], "ans": 0, "slide": 33, "extra": [[45, 34], [45, 28]], "ex": "Hydrogen rose by 54 ppm, above the 20 ppm threshold for malabsorption. Cramps during the test indicate symptomatic intolerance."},
+  {"page": 45, "s": "At follow-up, which new finding in Mary most strongly justifies a colonoscopy?", "o": ["Her pain eases after opening her bowels", "Symptoms are worse during exams", "Undigested food particles in her stool", "Waking at night to open bowels + iron deficiency", "Bloating that is worse in the evenings"], "ans": 3, "slide": 42, "extra": [[45, 43], [45, 38], [93, 4]], "ex": "Nocturnal stools and iron deficiency are alarm features. The tutorial recommends further investigation when they appear."},
+  {"page": 47, "s": "A 45-year-old man has 3 months of large-volume watery diarrhea. Which finding most suggests a secretory rather than an osmotic cause?", "o": ["Bloating and gas", "It stops when he fasts", "It continues overnight and during fasting", "It started after eating sugar-free sweets", "It improves on a lactose-free diet"], "ans": 2, "slide": 9, "extra": [[45, 12], [45, 10]], "ex": "Secretory diarrhea can continue during fasting. Osmotic diarrhea improves when the responsible solute is removed."},
+  {"page": 48, "s": "A 62-year-old female on an NSAID and a PPI; 3 months of watery diarrhea; colonoscopy looks normal. What investigation would you order?", "o": ["Nothing", "Random biopsies from right and left colon", "Stool culture from the caecum", "Repeat colonoscopy in 1 year", "CT colonography"], "ans": 1, "slide": 43, "extra": [[45, 12]], "ex": "Microscopic colitis can cause watery diarrhea even when the colon looks normal. Biopsies from both sides of the colon can reveal the inflammation."},
+  {"page": 49, "s": "A 22-year-old male student has had abdominal pain and loose stools for 6 months. Which feature in his history does NOT support a diagnosis of IBS?", "o": ["His pain eases after he opens his bowels", "He opens his bowels more often during attacks", "His stools become looser during attacks", "He wakes at night to open his bowels", "Pain on at least 1 day a week for 3 months"], "ans": 3, "slide": 42, "extra": [[45, 41], [93, 4]], "ex": "Waking from sleep to pass stool is an alarm feature. Pain related to defecation and changes in stool frequency or form support IBS."},
+  {"page": 50, "s": "An 8-year-old boy complains of abdominal pain after drinking milk. Which feature in his history points to cow's milk allergy rather than lactose intolerance?", "o": ["He bloats after a large glass of milk", "His lips swell and he gets hives within minutes", "A little milk in his tea causes no problem", "His loose stools stop when he skips meals", "Lactase tablets prevent his symptoms"], "ans": 1, "slide": 29, "extra": [[45, 30]], "ex": "Hives and lip swelling within minutes suggest an immediate allergic reaction to milk protein. Lactose intolerance causes digestive symptoms."},
+  {"page": 51, "s": "A 30-year-old woman's breath test confirms lactose intolerance. She asks how to manage it. What is the best advice?", "o": ["Avoid all dairy for life", "Hard cheese and yogurt are usually well tolerated", "Carry an adrenaline auto-injector", "Take lactase tablets 2 hours after eating", "Stop taking calcium supplements"], "ans": 1, "slide": 36, "extra": [], "ex": "The tutorial recommends reducing lactose to a tolerated amount. Hard cheese and yogurt are often better tolerated than milk."},
+  {"page": 52, "s": "A 28-year-old woman with type 1 diabetes mellitus has bulky, pale, floating stools, weight loss and iron-deficiency anaemia. Which mechanism best explains her diarrhea?", "o": ["Unabsorbed sugar holding water in the gut", "Active chloride secretion by the gut lining", "Malabsorption from flattened villi", "Rapid transit from gut–brain dysfunction", "Inflamed colon leaking blood and mucus"], "ans": 2, "slide": 19, "extra": [[45, 18], [45, 20]], "ex": "Celiac disease can flatten small intestinal villi and reduce absorption. Fat malabsorption explains the bulky, pale stools, and iron malabsorption accounts for the anaemia."}
+ ];
+ for(const q of tutorial)Q.push({...q,id:'45.'+q.page,doc:45,lec:45,subject:D[45].subject,
+  num:q.page<47?[24,35,45].indexOf(q.page)+1:q.page-46,kind:q.page<47?'Tutorial · Quick check':'Tutorial · Team challenge',credit:'Suggested'});
+}
+const normalizeSource=s=>String(s).toLowerCase().replace(/diarrhoea/g,'diarrhea').replace(/non[ _–-]*infectious/g,'noninfectious')
+ .replace(/\(\d+\)(?=\.(pdf|pptx))/g,'').replace(/[_.·–—-]+/g,' ').replace(/\s+/g,' ').trim();
+const aliases={40:'Pharmacology of diarrhea and constipation Prof Aly',45:'T10 non-infectious diarrhea FAMCO',93:'IBS tutorial Dr Zubaida irritable bowel syndrome'};
+const sourceText=i=>normalizeSource([D[i]?.name,D[i]?.file,aliases[i]].join(' '));
+function bankSources(q){
+ const seen=new Set(),links=[];
+ for(const [i,p,detail] of [[q.lec,q.slide],...(q.extra||[])]){
+  if(!p||seen.has(i))continue;
+  if(i!==q.lec&&!f.lec.includes(String(i))&&!(f.text.trim()&&sourceText(i).includes(normalizeSource(f.text))))continue;
+  seen.add(i);
+  const bg=i===q.lec?q.bg:detail?.startsWith('Background');
+  links.push(btn(ic('slide')+esc(D[i].name)+' · p. '+p+(bg?' · Background only':''),'view:'+i+':'+p,'source-link'))
+ }
+ return links.join('')
+}
+const type=q=>q.doc===45?'Tutorial':q.doc<65?'Final':q.doc===76?'ICA review':q.doc<72||q.doc===77?'ICA 1':'ICA 2';
 const years=i=>D[i].name;
-const examTypes=['All exams','ICA 1','ICA 2','Final'];
+const examTypes=['All exams','ICA 1','ICA 2','Final','Tutorial'];
 const sortedLectures=()=>D.map((d,i)=>i).filter(i=>(i<55||(i>=81&&i<=85)||i===91||D[i]?.tutorial)&&D[i]).sort((a,b)=>D[a].name.localeCompare(D[b].name,'en',{numeric:true}));
 // Each question has one primary discipline, independent of its linked source.
 const subjectNames=()=>[...new Set(Q.map(q=>q.subject))].sort();
@@ -170,7 +225,7 @@ function pickerOptions(kind){
  let ids;
  if(kind==='paper')ids=spotPapers;
  else if(kind==='doc'){
-  const order=['ICA 1','ICA 2','ICA review','Final'];
+  const order=['ICA 1','ICA 2','ICA review','Final','Tutorial'];
   ids=getDocs({...base,subjects:[]}).sort((a,b)=>order.indexOf(type({doc:a}))-order.indexOf(type({doc:b})));
  }
  else if(kind==='lec')ids=sortedLectures().concat(files||isSpot?[]:['course','background']);
@@ -224,7 +279,9 @@ function openPicker(kind){
   for(const section of dlg.querySelectorAll('section')){
    let found=false;
    for(const label of section.querySelectorAll('label')){
-    label.hidden=!(label.querySelector('span').textContent+' '+(section.querySelector('h3')?.textContent||'')).toLowerCase().includes(term);
+    const id=label.querySelector('input').value;
+    const labelText=label.querySelector('span').textContent+' '+(section.querySelector('h3')?.textContent||'');
+    label.hidden=!labelText.toLowerCase().includes(term)&&!(kind==='lec'&&D[id]&&sourceText(id).includes(normalizeSource(term)));
     if(!label.hidden)visible=found=true;
    }
    section.hidden=!found;
@@ -263,7 +320,7 @@ function stats(){
 const shortcut=(i,c,l,n,a)=>btn(`<span class="ico ${c}">${ic(i)}</span>${l}<b>${num(n)}</b>${ic('right')}`,a,'shortcut');
 const heading=(i,label)=>`<h2 class="section-title">${ic(i)}${label}</h2>`;
 const localNote=()=>`<div class="localnote">${ic('device')}${unavailable?'Storage unavailable on this device':'Progress saved in this browser'}</div>`;
-function about(){return '<details class="card" style="margin-top:22px"><summary>About this question bank and its sources</summary><p>The bank includes student recalls, practice sets and repeated questions. Source wording may include transcription and spelling corrections. Reconstructed items have rewritten stems or choices. Use Original paper to compare the supplied page. The 2020 screenshot numbers follow import order. The answer selected in a screenshot may be incorrect.</p><p>Paper key means the supplied file included an answer. Suggested answers are study aids. Neither is an official marking scheme. Check source items are ungraded and excluded from timed sessions. Scores use the displayed answers. Repeated questions include reworded versions that test the same point. Each reference opens that occurrence, including repeats within a paper. The question number follows the supplied paper where available. For sets that restart numbering, use the page number too.</p><p>Course pages address the question topic. Background only means the page covers part of the topic and may leave out the tested detail. A link does not certify the answer key. Page numbers follow the file, including handouts with multiple slides per page. The archive contains 54 written-course files plus six practical resources, including selected study guide pages. This is an exam revision tool.</p></details>'}
+function about(){return '<details class="card" style="margin-top:22px"><summary>About this question bank and its sources</summary><p>The bank includes student recalls, practice sets and repeated questions. Source wording may include transcription and spelling corrections. Reconstructed items have rewritten stems or choices. Use Original paper to compare the supplied page. The 2020 screenshot numbers follow import order. The answer selected in a screenshot may be incorrect.</p><p>Paper key means the supplied file included an answer. Suggested answers are study aids. Neither is an official marking scheme. Check source items are ungraded and excluded from timed sessions. Scores use the displayed answers. Repeated questions include reworded versions that test the same point. Each reference opens that occurrence, including repeats within a paper. The question number follows the supplied paper where available. For sets that restart numbering, use the page number too.</p><p>Course pages address the question topic. Background only means the page covers part of the topic and may leave out the tested detail. A link does not certify the answer key. Page numbers follow the file, including handouts with multiple slides per page. Tutorial questions come directly from T10 and have suggested answers. They are separate from ICA and Final papers. This is an exam revision tool.</p></details>'}
 function study(){
  const pool=sessionPool(cfg), n=cfg.size==='All'?pool.length:Math.min(pool.length,cfg.size);
  const old=user.session,timed=cfg.mode==='Timed';
@@ -281,7 +338,7 @@ function study(){
  <div class="grid home">
  <section class="card builder">
  <div class="split">${heading('filter','New session')}${choose(['Practice','Timed'],'mode','tabs')}</div>
- <div class="field"><div class="legend">Exam type</div>${choose(examTypes,'exam')}</div>
+ <div class="field"><div class="legend">Exam type</div>${choose(examTypes,'exam','chooser examchoices')}</div>
  <div class="pair chooseSource"><div class="field chooseSubject"><div class="split"><label for="subjects">Topics</label>${(cfg.subjects.length||cfg.doc.length||cfg.lec.length)?'<small role="status">'+num(pool.length)+' available</small>':''}</div>${subjectButton(cfg)}</div>${field('Papers',selectPaper(cfg),'doc')}${field('Lectures',selectLec(cfg),'lec')}</div>
  ${selectedTags(cfg)}
  <div class="field"><div class="split"><div class="legend">Number of questions</div>${btn('Shuffle<i></i>','shuffle','switch '+(cfg.shuffle?'on':''),'role="switch" aria-checked="'+cfg.shuffle+'"')}</div>${choose([10,20,30,50,'All'],'size')}</div>
@@ -310,7 +367,7 @@ function savedStations(){
 function bank(){
  let isSaved=route==='saved';
  const filters=[f.doc.length,f.lec.length,f.state,f.exam!=='All exams'].filter(Boolean).length;
- main.innerHTML=`<div class="sectionhead"><div><h1>${isSaved?'Saved items':'Question bank'}</h1>${isSaved?savedTabs(false):'<p>Browse questions from 26 written papers.</p>'}</div>
+ main.innerHTML=`<div class="sectionhead"><div><h1>${isSaved?'Saved items':'Question bank'}</h1>${isSaved?savedTabs(false):'<p>Browse 26 written papers and 9 T10 tutorial questions.</p>'}</div>
  <div class="row">${btn(ic('play')+'Practice selection','selection','primary','id="selection"')}</div></div>
  <section class="card filterbox"><div class="controls">
  <label class="search">${ic('search')}<input type="search" placeholder="Search questions" aria-label="Search questions" id="search" value="${esc(f.text)}"></label>
@@ -320,7 +377,8 @@ function bank(){
  <div class="controls filterrow ${bankExpanded?'expanded':''}" id="filterrow">
  ${sel('exam','Exam',[...examTypes,'ICA review'].map(x=>[x,x]),f.exam)}${selectPaper(f)}${selectLec(f)}
  ${sel('state','Review filter',[['new','Unanswered'],['saved','Saved'],['missed','Incorrect'],['repeat','Repeated'],['cross','In multiple papers'],['conflict','Key differs from slide'],['recon','Reconstructed'],['opts','Options completed'],['uncertain','Check source'],['key','Paper key'],['suggest','Suggested answer']],f.state,'All statuses')}
- </div>${selectedTags(f)}</section>
+ </div>${selectedTags(f)}
+ ${!isSaved&&!filters&&!f.subjects.length?'<div class="row source-row"><small>Recently linked</small>'+[[93,'IBS tutorial'],[40,'Diarrhea and constipation drugs'],[45,'T10 · Non-infectious diarrhea']].map(([i,name])=>btn(name,'topic:'+i,'link')).join('')+'</div>':''}</section>
  <div class="split listcount"><span id="count" role="status"></span>${btn(ic('repeat')+'Clear filters','clear','link')}</div><div id="list"></div>`;
  for(const id of ['state','exam'])$(id).onchange=e=>{
   if(id==='exam')changeExam(f,e.target.value);else f.state=e.target.value;
@@ -351,10 +409,13 @@ function repeatList(q,compact=false){
 }
 const labels=q=>'<div class="meta">'+tag(years(q.doc),'purple')+'<span>Q'+esc(q.num)+(q.ambiguous?' · p. '+q.page:'')+'</span>'+tag(q.kind)+(q.ans<0?tag('Check source','warn'):'')+(q.conflict?tag('Check paper key','warn'):'')+'</div>';
 function bankMatches(f){
- const sub=f.text.trim().toLowerCase();
- return Q.filter(q=>(route!=='saved'||saved(q))&&val(q,f)&&(!sub||q.query.includes(sub))&&(!f.state||({new:!user.results[q.id],saved:saved(q),missed:missed(q),repeat:!!q.related,cross:q.related?.some(id=>by[id].doc!==q.doc),conflict:!!q.conflict,recon:q.kind==='Reconstructed',opts:q.kind==='Options completed',uncertain:q.ans<0,key:q.credit==='Paper key',suggest:q.credit==='Suggested'})[f.state]));
+ const sub=f.text.trim().toLowerCase(),normalized=normalizeSource(sub);
+ return Q.filter(q=>(route!=='saved'||saved(q))&&val(q,f)&&(!sub||q.query.includes(sub)||(normalized&&q.sources.includes(normalized)))&&(!f.state||({new:!user.results[q.id],saved:saved(q),missed:missed(q),repeat:!!q.related,cross:q.related?.some(id=>by[id].doc!==q.doc),conflict:!!q.conflict,recon:q.kind==='Reconstructed',opts:q.kind==='Options completed',uncertain:q.ans<0,key:q.credit==='Paper key',suggest:q.credit==='Suggested'})[f.state]));
 }
 function listing(){
+ if(route==='bank'&&location.hash.startsWith('#bank/lecture/')&&
+   (location.hash!=='#bank/lecture/'+f.lec.join(',')||f.text||f.doc.length||f.subjects.length||f.state||f.exam!=='All exams'))
+  history.replaceState(history.state,'','#bank');
  bankList=bankMatches(f);
  const n=bankList.length,max=Math.max(1,Math.ceil(n/16));bankPage=Math.min(bankPage,max-1);
  $('count').textContent=num(n)+' of '+num(route==='saved'?user.saved.length:Q.length)+(route==='saved'&&user.saved.length===1?' question':' questions');$('selection').disabled=!n;
@@ -363,7 +424,7 @@ function listing(){
  return `<article class="card item"><div class="bankbody">
  <div class="split"><div class="row">${labels(q)}${f.subjects.length===1?'':tag(q.subject,'subject')}</div>${bm(q)}</div>
  ${btn(esc(q.s),'q:'+q.id,'stem')}
- <div class="row source-row">${q.slide?btn(ic('slide')+esc(D[q.lec].name)+' · p. '+q.slide+(q.bg?' · Background only':''),'view:'+q.lec+':'+q.slide,'source-link'):''}
+ <div class="row source-row">${bankSources(q)}
  ${result?tag(missed(q)?'Incorrect':result.ok?'Correct':'Reviewed',missed(q)?'bad':result.ok?'good':''):''}</div>
  ${repeatList(q,true)}</div></article>`
  }).join('')+(max>1?`<div class="row pager">${btn(ic('left')+'Previous','prev','outline',bankPage?'':'disabled')}${sel('bankpage','Go to page',Array.from({length:max},(_,i)=>[i,'Page '+(i+1)+' / '+max]),bankPage)}${btn('Next'+ic('right'),'next','outline',bankPage+1<max?'':'disabled')}</div>`:''):`<div class="empty">${ic(route==='saved'?'save':'search')}<h2>${route==='saved'&&!user.saved.length?'No saved questions yet':'No matching questions'}</h2><p>${route==='saved'&&!user.saved.length?'Use the bookmark beside a question to save it for review.':'Try a different search or clear your filters.'}</p>${btn('Browse all questions','filter:','outline')}</div>`;
@@ -386,7 +447,7 @@ const fileKind=i=>D[i]?.tutorial?'Tutorials':i>=81?'Practicals':/^T\d+/.test(D[i
 function fileMatch(i){
  const term=lectureSearch.trim().toLowerCase(),d=D[i];
  if(courseGroup!=='All files'&&courseGroup!==fileKind(i))return -1;
- return d.name.toLowerCase().includes(term)?(d.subset?.[0]||1)-1:d.text.findIndex((x,p)=>(!d.subset||d.subset.includes(p+1))&&x.toLowerCase().includes(term));
+ return sourceText(i).includes(normalizeSource(term))?(d.subset?.[0]||1)-1:d.text.findIndex((x,p)=>(!d.subset||d.subset.includes(p+1))&&x.toLowerCase().includes(term));
 }
 function libraryFiles(c){
  return sortedLectures().filter(i=>matchesId(c.lec,i)&&inSubjects(D[i],c.subjects)&&fileMatch(i)>=0)
@@ -480,7 +541,7 @@ function renderQuiz(){
  else sources+='<p class="muted">'+('No matching course page found for '+esc(q.missing.toLowerCase())+'. The original paper is available below.')+'</p>'+btn(ic('book')+(d?'Browse lecture':'Search lectures'),link,'outline');
  if(q.extra?.length) sources+='<div class="morepages"><small>Additional course pages</small>'+q.extra.map(([i,p,detail])=>btn(esc(D[i].name)+' · p. '+p+(GIReadings.labels[(i>=100?i-100:i)+'.'+p]?' · '+GIReadings.labels[(i>=100?i-100:i)+'.'+p]:'')+(detail?' · '+esc(detail):''),'view:'+i+':'+p,'link')).join('')+'</div>';
  if(q.clip)sources+=btn(ic('zoom')+'Original screenshot','clip','outline');
- sources+=btn(ic('paper')+'Original paper · p. '+q.page,src,'outline')+btn('Back to question','returnquestion','link phone')+'</section>';
+ sources+=btn(ic('paper')+(q.doc===45?'Original question · p. ':'Original paper · p. ')+q.page,src,'outline')+btn('Back to question','returnquestion','link phone')+'</section>';
  main.innerHTML='<div class="split sessionbar"><div class="row">'+btn(ic('back')+(s.single?'Back':s.complete?'Results':'Save & exit'),s.single?'back':s.complete?'results':'study','link')+'<span class="muted">'+(s.single?'Question bank':s.complete?'Review':s.mode)+'</span></div><div class="row">'+(timed?ic('clock')+'<b id="clock"></b>':btn(ic('book')+'Sources','sourcejump','link phone'))+(s.single?'':'<b>'+(s.pos+1)+' / '+num(s.ids.length)+'</b>')+'</div></div><div class="grid quiz"><section class="card question"><div class="split">'+labels(q)+bm(q)+'</div><h2>'+esc(q.s)+'</h2>'+(timed?"":repeatList(q))+
  (q.img?'<img class="figure" src="'+q.img+'" data-a="figure" alt="Liver function test table supplied with the question">':'')+
  '<div>'+q.o.map((o,i)=>btn('<span class="letter">'+letter(i)+'</span><span>'+esc(o)+'</span>'+(show&&known&&(q.ans===i||p===i)?ic(q.ans===i?'check':'x'):''),'pick:'+i,'answer '+(show&&known?(q.ans===i?'good':p===i?'bad':''):p===i?'pick':''),(show?'disabled ':'')+'aria-pressed="'+(p===i)+'"')).join('')+'</div>'+out+'<hr><div class="split qactions">'+
@@ -557,7 +618,8 @@ document.addEventListener('click',ev=>{
  else if(a==='returnquestion'){main.querySelector('.sessionbar')?.scrollIntoView({block:'start'})}
  else if(a==='resume')go('session');
  else if(a==='selection')start(bankList);
- else if(a==='filter'||a==='topic'){bankOrigin=null;f=filter();if(a==='filter')f.state=b||'';else f.lec=[b];bankPage=0;go('bank')}
+ else if(a==='topic')go('bank/lecture/'+b);
+ else if(a==='filter'){bankOrigin=null;f=filter();f.state=b||'';bankPage=0;go('bank')}
  else if(a==='next'||a==='prev'){bankPage+=a==='next'?1:-1;listing();scrollTo(0,0)}
  else if(a==='clear'){bankPage=0;f=filter();bank()}
  else if(a==='q'){bankOrigin={id:b,offset:window.scrollY,url:location.hash};go('question/'+b)}
@@ -596,11 +658,12 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('hashchange',e=>{if(location.hash.startsWith('#question/')&&e.oldURL)history.replaceState({inside:true},'');router()});
 header();
 fetch('data.json?v=topics1').then(r=>r.json()).then(data=>{
- [D,Q]=data;GIReadings.alim(D,Q,stations);by=Object.fromEntries(Q.map(q=>[q.id,q]));
+ [D,Q]=data;GIReadings.alim(D,Q,stations);alimentarySources();by=Object.fromEntries(Q.map(q=>[q.id,q]));
  const numbers=new Map();
  Q.forEach(q=>{const k=q.doc+'/'+q.num;numbers.set(k,(numbers.get(k)||0)+1)});
  Q.forEach(q=>q.ambiguous=numbers.get(q.doc+'/'+q.num)>1);
  Q.forEach(q=>q.query=[q.s,...q.o,D[q.doc].name,...courseIds(q).map(i=>D[i]?.name),...(q.related||[]).map(x=>years(by[x].doc))].join(' ').toLowerCase());
+ Q.forEach(q=>q.sources=courseIds(q).map(sourceText).join(' | '));
  Q.sort((a,b)=>Number([71,75].includes(b.doc))-Number([71,75].includes(a.doc))||b.doc-a.doc||(a.doc===64?Number(a.num)-Number(b.num):Number(a.id.split('.')[1])-Number(b.id.split('.')[1])));
  router()
 }).catch(e=>{console.error(e);main.innerHTML='<div class="card empty">Could not load the question bank. Refresh this page to try again.</div>'});
