@@ -105,7 +105,7 @@ function router(){
 const type=q=>q.doc<65?'Final':q.doc===76?'ICA review':q.doc<72||q.doc===77?'ICA 1':'ICA 2';
 const years=i=>D[i].name;
 const examTypes=['All exams','ICA 1','ICA 2','Final'];
-const sortedLectures=()=>D.map((d,i)=>i).filter(i=>(i<55||(i>=81&&i<=85)||i===91)&&D[i]).sort((a,b)=>D[a].name.localeCompare(D[b].name,'en',{numeric:true}));
+const sortedLectures=()=>D.map((d,i)=>i).filter(i=>(i<55||(i>=81&&i<=85)||i===91||D[i]?.tutorial)&&D[i]).sort((a,b)=>D[a].name.localeCompare(D[b].name,'en',{numeric:true}));
 // Each question has one primary discipline, independent of its linked source.
 const subjectNames=()=>[...new Set(Q.map(q=>q.subject))].sort();
 const inSubjects=(row,selected)=>!selected?.length||selected.includes(row.subject);
@@ -114,7 +114,8 @@ const sessionPool=c=>Q.filter(q=>eligible(q,c)&&val(q,c));
 // A blank group includes every option. Each question enters the result at most once.
 const values=v=>Array.isArray(v)?v:v===''||v==null?[]:[String(v)];
 const matchesId=(v,id)=>Array.isArray(v)?!v.length||v.includes(String(id)):v===''||v==null||String(v)===String(id);
-const matchesLecture=(q,v)=>!v||!v.length||values(v).some(id=>id==='none'?!q.slide:id==='background'?!!q.bg:id==='course'?!!q.slide&&!q.bg:String(q.lec)===id);
+const courseIds=q=>[...new Set([q.lec,...(q.extra||[]).map(([i])=>i)].filter(i=>i!=null))];
+const matchesLecture=(q,v)=>!v||!v.length||values(v).some(id=>id==='none'?!q.slide:id==='background'?!!q.bg:id==='course'?!!q.slide&&!q.bg:courseIds(q).includes(+id));
 const val=(q,c)=>inSubjects(q,c.subjects)&&(c.exam==='All exams'||c.exam===type(q))&&matchesId(c.doc,q.doc)&&matchesLecture(q,c.lec);
 const libraryFilters={subjects:[],lec:[]};
 const chosenState=()=>route==='spotter'?spotFilter:route==='study'?cfg:route==='lectures'?libraryFilters:f;
@@ -160,7 +161,7 @@ function pickerOptions(kind){
   if(kind==='lec'){
    if(isSpot)ids=[...new Set(row.links.map(([i])=>i))];
    else if(files)ids=[row];
-   else ids=[row.lec,row.bg?'background':row.slide?'course':'none'];
+   else ids=[...courseIds(row),row.bg?'background':row.slide?'course':'none'];
   }else if(kind==='doc'||kind==='paper')ids=[row.doc];
   else if(isSpot)ids=[row[kind]];
   else ids=[files?D[row].subject:row.subject];
@@ -193,7 +194,7 @@ function openPicker(kind){
  const help=kind==='practical'?'P1–P9 follow the study guide. Stations are grouped by the skill tested. Counts reflect your other filters.':
   kind==='focus'?'Choose one or more topics. Each station belongs to one main topic.':
   kind==='lec'&&isSpot?'Select any linked lecture or practical. Each station counts once.':
-  kind==='lec'&&!files?'Choose one or more primary lectures, tutorials or practicals.':
+  kind==='lec'&&!files?'Choose one or more linked lectures, tutorials or practicals.':
   kind==='doc'&&chosenState().exam!=='All exams'?'Choose one or more papers. Use All exams to mix exam types.':
   'Choose one or more. Counts reflect your other filters.';
  const groups=new Map();
@@ -381,7 +382,7 @@ function lectures(){
  <div class="papers" id="list"></div>`;
  $('search').oninput=e=>{lectureSearch=e.target.value;lectureList()};lectureList()
 }
-const fileKind=i=>i>=81?'Practicals':/^T\d+/.test(D[i].name)?'Tutorials':'Lectures';
+const fileKind=i=>D[i]?.tutorial?'Tutorials':i>=81?'Practicals':/^T\d+/.test(D[i].name)?'Tutorials':'Lectures';
 function fileMatch(i){
  const term=lectureSearch.trim().toLowerCase(),d=D[i];
  if(courseGroup!=='All files'&&courseGroup!==fileKind(i))return -1;
@@ -393,13 +394,13 @@ function libraryFiles(c){
 function lectureList(){
  const term=lectureSearch.trim().toLowerCase();
  const files=libraryFiles(libraryFilters),count=files.length;
- const total=Q.filter(q=>files.includes(q.lec)).length;
+ const total=Q.filter(q=>courseIds(q).some(i=>files.includes(i))).length;
  $('fileQuestions').innerHTML=libraryFilters.lec.length&&total?btn(ic('list')+'View '+num(total)+' question'+(total===1?'':'s'),'fileBank','outline'):'';
  $('list').innerHTML=files.map(i=>{
   const d=D[i],kind=fileKind(i),j=fileMatch(i);
-  const n=Q.filter(q=>q.lec===i).length;
+  const n=Q.filter(q=>courseIds(q).includes(i)).length;
   return `<article class="card paper">
-  ${btn(`<img loading="lazy" src="pages/${i}-${j+1}.webp" alt="">`,'view:'+i+':'+(j+1),'cover','aria-label="Open '+esc(d.name)+'"')}
+  ${btn(`<img loading="lazy" src="${GIReadings.image(i,j+1)}" alt="">`,'view:'+i+':'+(j+1),'cover','aria-label="Open '+esc(d.name)+'"')}
   <div class="meta">${tag(kind.slice(0,-1),kind==='Practicals'?'good':kind==='Tutorials'?'warn':'purple')}${(d.subset?.length||d.pages)} pages${term&&j?' · p. '+(j+1):''}</div>
   <h3>${esc(d.name)}</h3><div class="split">${btn('Open file'+ic('arrow'),'view:'+i+':'+(j+1),'link')}${n?btn(n+' question'+(n===1?'':'s'),'topic:'+i,'outline'):''}</div></article>`
  }).join('')||'<div class="empty"><h2>No matching files</h2><p>Try a different phrase or browse all files.</p>'+btn('View all files','allfiles','outline')+'</div>';
@@ -409,7 +410,7 @@ function view(i,p=1){
  viewDoc=+i;const range=D[i].subset;
  viewPage=range&&!range.includes(+p)?(+p<range[0]?range[0]:+p>range.at(-1)?range.at(-1):+p<36?19:37):Math.max(1,Math.min(D[i].pages,+p));zoom=false;
  const d=D[i],j=viewPage;
- viewer.innerHTML='<div class="split"><h3>'+esc(d.name)+'</h3>'+iconbtn('x','close','Close viewer')+'</div><div class="tiny">'+esc(d.file)+'</div><div class="viewer"><img data-a="zoom" alt="'+esc(d.name)+' page '+j+'" src="pages/'+i+'-'+j+'.webp"></div><div class="split">'+btn(ic('left')+'<span>Previous</span>','vp','outline',"aria-label=Previous "+(j===(range?.[0]||1)?'disabled':''))+sel('page','Page number',(range||Array.from({length:d.pages},(_,n)=>n+1)).map(n=>[n,'Page '+n+(range?'':' / '+d.pages)]),j)+iconbtn('zoom','zoom','Toggle zoom')+btn('<span>Next</span>'+ic('right'),'vn','outline','aria-label=Next '+(j===(range?.at(-1)||d.pages)?'disabled':''))+'</div>';
+ viewer.innerHTML='<div class="split"><h3>'+esc(d.name)+(GIReadings.labels[i+'.'+j]?' · '+GIReadings.labels[i+'.'+j]:'')+'</h3>'+iconbtn('x','close','Close viewer')+'</div><div class="tiny">'+esc(d.file)+'</div><div class="viewer"><img data-a="zoom" alt="'+esc(d.name)+' page '+j+'" src="'+GIReadings.image(i,j)+'"></div><div class="split">'+btn(ic('left')+'<span>Previous</span>','vp','outline',"aria-label=Previous "+(j===(range?.[0]||1)?'disabled':''))+sel('page','Page number',(range||Array.from({length:d.pages},(_,n)=>n+1)).map(n=>[n,'Page '+n+(range?'':' / '+d.pages)]),j)+iconbtn('zoom','zoom','Toggle zoom')+btn('<span>Next</span>'+ic('right'),'vn','outline','aria-label=Next '+(j===(range?.at(-1)||d.pages)?'disabled':''))+'</div>';
  $('page').onchange=e=>view(i,e.target.value);
  if(!viewer.open)viewer.showModal()
 }
@@ -419,7 +420,7 @@ function progress(){
  const bySubject=progressGroup==='subject';
  const groups=bySubject?subjectNames():sortedLectures();
  main.innerHTML='<div class="sectionhead"><div><h1>Your progress</h1><p>Your latest results on this device</p></div>'+btn('Review mistakes','filter:missed','outline')+'</div><div class="grid dashboard"><div class="stack"><div class="card"><div class="split"><div class="tabs progressTabs">'+btn('By lecture','group:lecture',!bySubject?'selected':'','aria-pressed="'+!bySubject+'"')+btn('By topic','group:subject',bySubject?'selected':'','aria-pressed="'+bySubject+'"')+'</div><button class="link" data-a="progressfilter" aria-pressed="false">In progress only</button></div><p class="tiny nolectures" hidden>Nothing in progress. Start a session to track your results here.</p>'+groups.map(i=>{
- const list=Q.filter(q=>bySubject?q.subject===i:q.lec===i),answered=list.filter(q=>user.results[q.id]),right=answered.filter(q=>user.results[q.id].ok).length,total=answered.filter(q=>user.results[q.id].ok!==null).length;
+ const list=Q.filter(q=>bySubject?q.subject===i:courseIds(q).includes(i)),answered=list.filter(q=>user.results[q.id]),right=answered.filter(q=>user.results[q.id].ok).length,total=answered.filter(q=>user.results[q.id].ok!==null).length;
  if(!list.length)return '';
  return '<div class="lecturestat'+(answered.length&&answered.length<list.length?' underway':'')+'"><hr><div class="split"><b>'+esc(bySubject?i:D[i].name)+'</b><small>'+answered.length+' / '+list.length+'</small></div><div class="slim"><i style="width:'+answered.length/list.length*100+'%"></i></div><div class="split"><small>'+(total?Math.round(100*right/total)+'% accuracy':'No score yet')+'</small>'+btn('Questions',(bySubject?'bySubject:':'topic:')+i,'link')+'</div></div>'
  }).join('')+'</div></div><aside class="side"><div class="card"><h2>Written questions</h2>'+stats()+'<hr>'+btn('Practice unanswered','filter:new','link')+'</div>'+spotProgress()+'<div class="card"><h2>Recent sessions</h2>'+(user.log.length?user.log.slice(0,10).map((r,i)=>'<hr><div class="split"><b>'+r.mode+'</b><span>'+r.correct+' / '+r.total+'</span></div><small>'+new Date(r.date).toLocaleString()+'</small>'+(i===0&&user.last?'<div>'+btn('See results','results','link')+'</div>':'')).join(''):'<p class="muted" style="margin-top:10px">Finish a practice session or timed exam to see your results.</p>')+'</div></aside></div>'
@@ -475,9 +476,9 @@ function renderQuiz(){
  let next=last?(s.complete?'Back to results':'Finish session'):'Next question';
  let action=s.single&&show?btn(ic('back')+'Go back','back','outline'):s.complete?btn(next,last?'results':'advance','primary'):timed?btn(last?'Submit exam':'Next question',last?'finish':'advance','primary'):show?btn(next,last?'finish':'advance','primary'):btn(known?'Check answer':'Review source','check','primary',p==null?'disabled':'');
  let sources='<section class="card stack sources">'+heading('book','Study sources');
- if(q.slide) sources+='<div><small>'+(q.bg?'Background only':'Course page')+' · Page '+q.slide+'</small><h3 style="margin-top:5px">'+esc(d.name)+'</h3>'+(q.bg?'<p class="tiny">'+esc(show&&q.note?q.note:'This page covers the topic only in part. Check the original paper for context.')+'</p>':'')+(show?btn('<img src="pages/'+q.lec+'-'+q.slide+'.webp" alt="Open linked lecture page">',link,'preview'):'')+'</div>'+btn(ic('slide')+(q.bg?'View background page':'View lecture slide'),link,'outline');
+ if(q.slide) sources+='<div><small>'+(q.bg?'Background only':'Course page')+' · Page '+q.slide+'</small><h3 style="margin-top:5px">'+esc(d.name)+'</h3>'+(GIReadings.labels[q.lec+'.'+q.slide]?'<small>'+GIReadings.labels[q.lec+'.'+q.slide]+'</small>':'')+(q.bg?'<p class="tiny">'+esc(show&&q.note?q.note:'This page covers the topic only in part. Check the original paper for context.')+'</p>':'')+(show?btn('<img src="'+GIReadings.image(q.lec,q.slide)+'" alt="Open linked lecture page">',link,'preview'):'')+'</div>'+btn(ic('slide')+(q.bg?'View background page':'View lecture slide'),link,'outline');
  else sources+='<p class="muted">'+('No matching course page found for '+esc(q.missing.toLowerCase())+'. The original paper is available below.')+'</p>'+btn(ic('book')+(d?'Browse lecture':'Search lectures'),link,'outline');
- if(q.extra) sources+='<div class="morepages"><small>Also in the course</small>'+q.extra.map(([i,p])=>btn(esc(D[i].name)+' · p. '+p,'view:'+i+':'+p,'link')).join('')+'</div>';
+ if(q.extra?.length) sources+='<div class="morepages"><small>Additional course pages</small>'+q.extra.map(([i,p,detail])=>btn(esc(D[i].name)+' · p. '+p+(GIReadings.labels[(i>=100?i-100:i)+'.'+p]?' · '+GIReadings.labels[(i>=100?i-100:i)+'.'+p]:'')+(detail?' · '+esc(detail):''),'view:'+i+':'+p,'link')).join('')+'</div>';
  if(q.clip)sources+=btn(ic('zoom')+'Original screenshot','clip','outline');
  sources+=btn(ic('paper')+'Original paper · p. '+q.page,src,'outline')+btn('Back to question','returnquestion','link phone')+'</section>';
  main.innerHTML='<div class="split sessionbar"><div class="row">'+btn(ic('back')+(s.single?'Back':s.complete?'Results':'Save & exit'),s.single?'back':s.complete?'results':'study','link')+'<span class="muted">'+(s.single?'Question bank':s.complete?'Review':s.mode)+'</span></div><div class="row">'+(timed?ic('clock')+'<b id="clock"></b>':btn(ic('book')+'Sources','sourcejump','link phone'))+(s.single?'':'<b>'+(s.pos+1)+' / '+num(s.ids.length)+'</b>')+'</div></div><div class="grid quiz"><section class="card question"><div class="split">'+labels(q)+bm(q)+'</div><h2>'+esc(q.s)+'</h2>'+(timed?"":repeatList(q))+
@@ -595,11 +596,11 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('hashchange',e=>{if(location.hash.startsWith('#question/')&&e.oldURL)history.replaceState({inside:true},'');router()});
 header();
 fetch('data.json?v=topics1').then(r=>r.json()).then(data=>{
- [D,Q]=data;by=Object.fromEntries(Q.map(q=>[q.id,q]));
+ [D,Q]=data;GIReadings.alim(D,Q,stations);by=Object.fromEntries(Q.map(q=>[q.id,q]));
  const numbers=new Map();
  Q.forEach(q=>{const k=q.doc+'/'+q.num;numbers.set(k,(numbers.get(k)||0)+1)});
  Q.forEach(q=>q.ambiguous=numbers.get(q.doc+'/'+q.num)>1);
- Q.forEach(q=>q.query=[q.s,...q.o,D[q.doc].name,D[q.lec]?.name,...(q.related||[]).map(x=>years(by[x].doc))].join(' ').toLowerCase());
+ Q.forEach(q=>q.query=[q.s,...q.o,D[q.doc].name,...courseIds(q).map(i=>D[i]?.name),...(q.related||[]).map(x=>years(by[x].doc))].join(' ').toLowerCase());
  Q.sort((a,b)=>Number([71,75].includes(b.doc))-Number([71,75].includes(a.doc))||b.doc-a.doc||(a.doc===64?Number(a.num)-Number(b.num):Number(a.id.split('.')[1])-Number(b.id.split('.')[1])));
  router()
 }).catch(e=>{console.error(e);main.innerHTML='<div class="card empty">Could not load the question bank. Refresh this page to try again.</div>'});

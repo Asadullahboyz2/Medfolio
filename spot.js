@@ -37,7 +37,7 @@ const spMatch=x=>x.evidence.includes('image');
 function spSources(x,show){
  if(!x.links.length)return '<div>'+tag('Paper only','warn')+'<p class="tiny spfoot">No matching practical or lecture page was found. The original question and student key are available below.</p></div>';
  const body=x.links.map(([i,p],j)=>{
- const t=x.evidence[j],source=i===91?'Study guide':i===81?'Manual':i>=82?'Practical':'Lecture';
+ const t=x.evidence[j],source=i===41?'Tutorial':i===91?'Study guide':i===81?'Manual':i>=82?'Practical':'Lecture';
  return `<div class="spref">
  <div class="row">${tag(sourceType[t],t==='conflict'?'warn':t==='image'?'purple':'')}<small>${source}</small></div>
  ${btn(esc(D[i].name)+' · p. '+p,'view:'+i+':'+p,'link splink')}

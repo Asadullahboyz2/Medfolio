@@ -416,7 +416,7 @@ function view(i,p=1){
  viewDoc=+i;const range=D[i].subset;
  viewPage=range&&!range.includes(+p)?(+p<range[0]?range[0]:+p>range.at(-1)?range.at(-1):+p<36?19:37):Math.max(1,Math.min(D[i].pages,+p));zoom=false;
  const d=D[i],j=viewPage;
- viewer.innerHTML='<div class="split"><h3>'+esc(d.name)+'</h3>'+iconbtn('x','close','Close viewer')+'</div><div class="tiny">'+esc(d.file)+'</div><div class="viewer"><img data-a="zoom" alt="'+esc(d.name)+' page '+j+'" src="nutrition/pages/'+i+'-'+j+'.webp"></div><div class="split">'+btn(ic('left')+'<span>Previous</span>','vp','outline',"aria-label=Previous "+(j===(range?.[0]||1)?'disabled':''))+sel('page','Page number',(range||Array.from({length:d.pages},(_,n)=>n+1)).map(n=>[n,'Page '+n+(range?'':' / '+d.pages)]),j)+iconbtn('zoom','zoom','Toggle zoom')+btn('<span>Next</span>'+ic('right'),'vn','outline','aria-label=Next '+(j===(range?.at(-1)||d.pages)?'disabled':''))+'</div>';
+ viewer.innerHTML='<div class="split"><h3>'+esc(d.name)+'</h3>'+iconbtn('x','close','Close viewer')+'</div><div class="tiny">'+esc(d.file)+'</div><div class="viewer"><img data-a="zoom" alt="'+esc(d.name)+' page '+j+'" src="'+(+i>=100?GIReadings.image(+i-100,j):'nutrition/pages/'+i+'-'+j+'.webp')+'"></div><div class="split">'+btn(ic('left')+'<span>Previous</span>','vp','outline',"aria-label=Previous "+(j===(range?.[0]||1)?'disabled':''))+sel('page','Page number',(range||Array.from({length:d.pages},(_,n)=>n+1)).map(n=>[n,'Page '+n+(range?'':' / '+d.pages)]),j)+iconbtn('zoom','zoom','Toggle zoom')+btn('<span>Next</span>'+ic('right'),'vn','outline','aria-label=Next '+(j===(range?.at(-1)||d.pages)?'disabled':''))+'</div>';
  $('page').onchange=e=>view(i,e.target.value);
  if(!viewer.open)viewer.showModal()
 }
@@ -511,7 +511,7 @@ function renderQuiz(){
  let sources='<section class="card stack sources">'+heading('book','Study sources');
  if(q.slide) sources+='<div><small>'+(q.bg?'Background only':'Course page')+' · Page '+q.slide+'</small><h3 style="margin-top:5px">'+esc(d.name)+'</h3>'+(q.bg?'<p class="tiny">'+esc(q.support?'This slide gives context. A separate reference supports the review.':'This page covers part of the topic. See the paper for the original question.')+'</p>':'')+(show?btn('<img src="nutrition/pages/'+q.lec+'-'+q.slide+'.webp" alt="Open linked lecture page">',link,'preview'):'')+'</div>'+btn(ic('slide')+(q.bg?'View background page':'View lecture slide'),link,'outline');
  else sources+='<p class="muted">'+('No matching course page found for '+esc(q.missing)+'. The original paper is available below.')+'</p>'+btn(ic('book')+(d?'Browse lecture':'Search lectures'),link,'outline');
- if(q.extra) sources+='<div class="morepages"><small>Also in the course</small>'+q.extra.map(([i,p])=>btn(esc(D[i].name)+' · p. '+p,'view:'+i+':'+p,'link')).join('')+'</div>';
+ if(q.extra?.length) sources+='<div class="morepages"><small>Additional course pages</small>'+q.extra.map(([i,p,detail])=>btn(esc(D[i].name)+' · p. '+p+(GIReadings.labels[(i>=100?i-100:i)+'.'+p]?' · '+GIReadings.labels[(i>=100?i-100:i)+'.'+p]:'')+(detail?' · '+esc(detail):''),'view:'+i+':'+p,'link')).join('')+'</div>';
  if(q.support)sources+=show?externalSources(q):'<span class="tiny muted">Supplemental references appear with feedback.</span>';
  if(q.doc===66||q.doc===67)sources+=show?btn(ic('book')+'Original answer key','view:'+q.doc+':'+(q.doc===66?6:parseInt(q.num)<82?1:2),'outline'):'';
  if(q.tableFrom&&show)sources+=btn(ic('paper')+'Table source · ICA 1 A · p. '+q.tableFrom[1],'view:'+q.tableFrom.join(':'),'outline');
@@ -752,7 +752,7 @@ function updateKeys(){
  if(user.last||user.session||Object.keys(user.results).length)save()
 }
 fetch('nutrition/data.json?v=nutrition6').then(r=>r.json()).then(data=>{
- [D,Q]=data;by=Object.fromEntries(Q.map(q=>[q.id,q]));
+ [D,Q]=data;GIReadings.nut(D,Q);by=Object.fromEntries(Q.map(q=>[q.id,q]));
  addPastPaperMock();
  updateKeys();
  if(!user.nutritionWording5){

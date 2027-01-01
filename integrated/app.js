@@ -43,6 +43,7 @@ function ic(n,fill=false){return '<svg aria-hidden="true" viewBox="0 0 24 24"><p
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=n=>n.toLocaleString('en-US'), letter=n=>String.fromCharCode(65+n);
 const key='mf:medi4301:v1', P=['Final 2019','Final 2021','Final 2022','ICA 2013','ICA 2018','ICA 2020','ICA 2021','ICA practice · Mohammed','ICA guidance','ICA 2022','Integrated ICA 1','Final practice · Mohammed'];
+GIReadings.im(D,Q);
 const by=Object.fromEntries(Q.map(q=>[q.id,q])),kind=q=>q.o?'MCQ':'SAQ',series=q=>[7,11].includes(q.p)?'Practice':q.p<3?'Final':'ICA', unique=a=>[...new Set(a)];
 const papers=unique(Q.map(q=>q.p)),units=Object.keys(D).sort((a,b)=>Number(+b>=50&&+b<60)-Number(+a>=50&&+a<60)),course=i=>i<100?'Integrated':i<200?'Alimentary':i<400?'Uro':'Nutrition';
 // Main cases for Integrated Module II, in the course's teaching order.
@@ -293,6 +294,7 @@ function lectures(){
  $('search').oninput=show;show()
 }
 function externalSlide(u,n){
+ if(+u===192)return GIReadings.image(92,n);
  const [prefix,offset]=u>=400?['nutrition/',400]:u>=200?['uro/',200]:['',100];
  return prefix+'pages/'+(u-offset)+'-'+n+'.webp'
 }
@@ -301,7 +303,7 @@ function refs(q){
  return '<section class="card stack sources imrefs">'+heading('book','Study sources')+'<small>Supporting material</small>'+groups.map(u=>{
   let links=q.r.filter(r=>r.startsWith(u+'.'));
   const note=fullBook(u)?' · Slides & notes':Number(u)<50&&!localPages?' · Local file':'';
-  return '<div class="imgroup"><div><small>'+course(u)+note+'</small><h3>'+esc(D[u])+'</h3></div><div class="row">'+links.map(r=>b('view:'+q.r.indexOf(r),'Page '+r.split('.')[1],'imref','aria-label="'+esc(D[u])+' page '+r.split('.')[1]+'"')).join('')+'</div></div>'
+  return '<div class="imgroup"><div><small>'+course(u)+note+'</small><h3>'+esc(D[u])+'</h3>'+(links.length===1&&q.pageNotes?.[links[0]]?'<small>'+esc(q.pageNotes[links[0]])+'</small>':'')+'</div><div class="row">'+links.map(r=>b('view:'+q.r.indexOf(r),'Page '+r.split('.')[1]+(q.pageNotes?.[r]&&links.length>1?' · '+esc(q.pageNotes[r]):''),'imref','style="white-space:normal;text-align:left" aria-label="'+esc(D[u])+' page '+r.split('.')[1]+'"')).join('')+'</div></div>'
  }).join('')+(q.r.length?'':'<small>No matching teaching slide identified. Use the paper and any additional reading below.</small>')+
  (q.links||[]).map((url,i)=>'<a class="imsource" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+ic('book')+'<span><small>Additional reading '+(i+1)+'</small>'+esc(new URL(url).hostname.replace(/^www\./,''))+'</span>↗</a>').join('')+
  b('original',ic('paper')+'<span><small>Original paper · Page '+q.page+(localPages?'':' · Local file')+'</small>'+esc(P[q.p])+'</span>'+ic('right'),'imsource')+b('returnquestion','Back to question','link phone')+'</section>'
